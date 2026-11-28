@@ -177,7 +177,7 @@ dialog::backdrop{background:#0009;backdrop-filter:blur(7px)}
 }
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
 </style>
-  <script>try{const s=JSON.parse(localStorage.getItem('threadbook-v1')||'{}');document.documentElement.dataset.theme=s.appearanceVersion===2&&['light','dark','forest'].includes(s.theme)?s.theme:'dark'}catch{}</script>
+  <script>try{const s=JSON.parse(localStorage.getItem('threadbook-v1')||'{}');document.documentElement.dataset.theme=s.appearanceVersion===3&&['light','dark','forest'].includes(s.theme)?s.theme:'dark'}catch{}</script>
 
 </head>
 <body>
@@ -495,12 +495,12 @@ const groupFor = id => GROUPS.find(g=>g.ids.includes(id));
 const lessonFor = id => LESSONS.find(l=>l.id===id);
 const readingTime = l => Math.max(3,Math.ceil(l.body.replace(/<[^>]+>/g,' ').split(/\s+/).length/170));
 let storageAvailable = true;
-let state = {appearanceVersion:2,theme:'dark',fontSize:18,focus:false,saved:[],completed:[],notes:{},lastLesson:'hashing'};
-try{const saved=JSON.parse(localStorage.getItem('threadbook-v1')||'null');if(saved&&typeof saved==='object'){state={...state,...saved};if(saved.appearanceVersion!==2)state.theme='dark';}}catch{storageAvailable=false;}
+let state = {appearanceVersion:3,theme:'dark',fontSize:18,focus:false,saved:[],completed:[],notes:{},lastLesson:'hashing'};
+try{const saved=JSON.parse(localStorage.getItem('threadbook-v1')||'null');if(saved&&typeof saved==='object'){state={...state,...saved};if(saved.appearanceVersion!==3)state.theme='dark';}}catch{storageAvailable=false;}
 function cleanState(s){
  const valid=xs=>Array.isArray(xs)?[...new Set(xs.filter(id=>!!lessonFor(id)))]:[];
  const notes={};if(s.notes&&typeof s.notes==='object')for(const [k,v] of Object.entries(s.notes))if(lessonFor(k)&&typeof v==='string')notes[k]=v.slice(0,100000);
- return {appearanceVersion:2,theme:['light','dark','forest'].includes(s.theme)?s.theme:'dark',fontSize:Math.min(24,Math.max(16,Number(s.fontSize)||18)),focus:!!s.focus,saved:valid(s.saved),completed:valid(s.completed),notes,lastLesson:lessonFor(s.lastLesson)?s.lastLesson:'hashing'};
+ return {appearanceVersion:3,theme:['light','dark','forest'].includes(s.theme)?s.theme:'dark',fontSize:Math.min(24,Math.max(16,Number(s.fontSize)||18)),focus:!!s.focus,saved:valid(s.saved),completed:valid(s.completed),notes,lastLesson:lessonFor(s.lastLesson)?s.lastLesson:'hashing'};
 }
 state=cleanState(state);
 function persist(){try{localStorage.setItem('threadbook-v1',JSON.stringify(state));storageAvailable=true;}catch{storageAvailable=false;toast('Browser storage is unavailable. Export a backup to keep your changes.');}}

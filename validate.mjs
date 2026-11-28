@@ -18,7 +18,7 @@ for(const l of data.LESSONS){
 for(const [key,t] of Object.entries(data.GLOSSARY)){assert(t[0]&&t[1]&&ids.has(t[2]),`Glossary cross-link: ${key}`);}
 assert.equal(figures,14);
 const html=fs.readFileSync('dist/index.html','utf8');
-for(const match of html.matchAll(/(?:src|href)="(\w+\.(?:js|css|svg))"/g))assert(fs.existsSync('dist/'+match[1]),`Asset exists: ${match[1]}`);
+for(const match of html.matchAll(/(?:src|href)="(\w+\.(?:js|css|svg))(?:\?[^"]*)?"/g))assert(fs.existsSync('dist/'+match[1]),`Asset exists: ${match[1]}`);
 for(const match of app.matchAll(/\$\('#([\w-]+)'\)/g)){
  const id=match[1];
  assert(html.includes(`id="${id}"`)||app.includes(`id="${id}"`),`DOM target exists: ${id}`);
