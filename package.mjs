@@ -6,6 +6,7 @@ const content=fs.readFileSync('dist/content.js','utf8');
 const app=fs.readFileSync('dist/app.js','utf8');
 html=html.replace('<link rel="icon" href="icon.svg" type="image/svg+xml">','').replace('<link rel="stylesheet" href="style.css">',`<style>${css}</style>`).replace('<script src="content.js" defer></script><script src="app.js" defer></script>','');
 html=html.replace('</body>',`<script>${content}\n${app}</script></body>`);
+html=html.replace(/^[\t ]+$/gm,'');
 fs.mkdirSync('release',{recursive:true});
 fs.writeFileSync('release/Threadbook.html',html);
 const {LESSONS}=vm.runInNewContext(content+';({LESSONS});');
