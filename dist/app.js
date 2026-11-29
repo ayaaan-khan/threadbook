@@ -25,12 +25,12 @@ const groupFor = id => GROUPS.find(g=>g.ids.includes(id));
 const lessonFor = id => LESSONS.find(l=>l.id===id);
 const readingTime = l => Math.max(3,Math.ceil(l.body.replace(/<[^>]+>/g,' ').split(/\s+/).length/170));
 let storageAvailable = true;
-let state = {appearanceVersion:3,theme:'dark',font:'retro',mathFont:'classic',motion:true,fontSize:18,focus:false,scrollSpeed:40,swipeSpeed:100,saved:[],completed:[],notes:{},lastLesson:'hashing'};
+let state = {appearanceVersion:3,theme:'dark',font:'retro',mathFont:'classic',motion:true,fontSize:18,focus:false,scrollSpeed:80,swipeSpeed:120,saved:[],completed:[],notes:{},lastLesson:'hashing'};
 try{const saved=JSON.parse(localStorage.getItem('threadbook-v1')||'null');if(saved&&typeof saved==='object'){state={...state,...saved};if(saved.appearanceVersion!==3)state.theme='dark';}}catch{storageAvailable=false;}
 function cleanState(s){
  const valid=xs=>Array.isArray(xs)?[...new Set(xs.filter(id=>!!lessonFor(id)))]:[];
  const notes={};if(s.notes&&typeof s.notes==='object')for(const [k,v] of Object.entries(s.notes))if(lessonFor(k)&&typeof v==='string')notes[k]=v.slice(0,100000);
- return {appearanceVersion:3,theme:['light','dark','forest','amber','midnight'].includes(s.theme)?s.theme:'dark',font:['retro','square','clear','mono'].includes(s.font)?s.font:'retro',mathFont:['classic','normal','roman','italic','bold','sans','mono'].includes(s.mathFont)?s.mathFont:'classic',motion:typeof s.motion==='boolean'?s.motion:true,fontSize:Math.min(24,Math.max(16,Number(s.fontSize)||18)),focus:!!s.focus,scrollSpeed:Math.min(120,Math.max(20,Math.round((Number(s.scrollSpeed)||40)/5)*5)),swipeSpeed:Math.min(160,Math.max(60,Number(s.swipeSpeed)||100)),saved:valid(s.saved),completed:valid(s.completed),notes,lastLesson:lessonFor(s.lastLesson)?s.lastLesson:'hashing'};
+ return {appearanceVersion:3,theme:['light','dark','forest','amber','midnight'].includes(s.theme)?s.theme:'dark',font:['retro','square','clear','mono'].includes(s.font)?s.font:'retro',mathFont:['classic','normal','roman','italic','bold','sans','mono'].includes(s.mathFont)?s.mathFont:'classic',motion:typeof s.motion==='boolean'?s.motion:true,fontSize:Math.min(24,Math.max(16,Number(s.fontSize)||18)),focus:!!s.focus,scrollSpeed:Math.min(120,Math.max(20,Math.round((Number(s.scrollSpeed)||80)/5)*5)),swipeSpeed:Math.min(160,Math.max(60,Number(s.swipeSpeed)||100)),saved:valid(s.saved),completed:valid(s.completed),notes,lastLesson:lessonFor(s.lastLesson)?s.lastLesson:'hashing'};
 }
 state=cleanState(state);
 function persist(){try{localStorage.setItem('threadbook-v1',JSON.stringify(state));storageAvailable=true;}catch{storageAvailable=false;toast('Browser storage is unavailable. Export a backup to keep your changes.');}}
@@ -112,23 +112,40 @@ function makeReadingCarousel(body,lesson,index,done,saved){
  if(source)finishWrap.append(source);if(notes)finishWrap.append(notes);if(end)finishWrap.append(end);finish.append(finishWrap);track.append(finish);cards.push(finish);
  stage.append(progress,menuButton,menu,track);article.replaceChildren(stage);document.body.classList.add('reader-open');
  typesetEquations(stage);
- let active=0,session=null,lastTap=0,raf=0,holdDirection=1,lastFrame=0,suppressClick=false;const progressBar=progress.firstElementChild;
+ let active=0,session=null,lastTap=0,raf=0,holdDirection=1,lastFrame=0,suppressClick=false,suppressClickTarget=null,suppressClickUntil=0,suppressTimer=0;const progressBar=progress.firstElementChild;
  const setActive=(n,animate=true)=>{const next=Math.max(0,Math.min(cards.length-1,n));if(next===active)return;active=next;const speed=state.swipeSpeed||100,duration=Math.max(110,Math.min(430,22000/speed));cards.forEach((card,i)=>{card.style.transitionDuration=animate?`${duration}ms`:'0ms';card.style.transform=`translate3d(0,${(i-active)*100}%,0)`;card.inert=i!==active;});progressBar.style.width=`${(active+1)/cards.length*100}%`;menuButton.dataset.position=`${active+1} / ${cards.length}`;};
  cards.forEach((card,i)=>{card.style.transform=`translate3d(0,${i*100}%,0)`;card.inert=i!==0;});progressBar.style.width=`${100/cards.length}%`;menuButton.dataset.position=`1 / ${cards.length}`;
  const stopScroll=()=>{cancelAnimationFrame(raf);raf=0;};
  const scrollFrame=()=>{if(!session?.scrolling)return;const now=performance.now(),dt=Math.min(45,now-lastFrame);lastFrame=now;cards[active].scrollTop+=holdDirection*(state.scrollSpeed||40)*dt/1000;raf=requestAnimationFrame(scrollFrame);};
  const beginScroll=direction=>{if(!session)return;session.scrolling=true;holdDirection=direction;lastFrame=performance.now();raf=requestAnimationFrame(scrollFrame);};
  const finishPointer=e=>{if(!session||e.pointerId!==session.id)return;clearTimeout(session.timer);if(session.scrolling)stopScroll();if(!session.swiped&&!session.scrolling&&performance.now()-session.started<500)lastTap=performance.now();session=null;};
- track.addEventListener('pointerdown',e=>{
-  if(e.pointerType==='mouse'||!e.isPrimary||e.target.closest('button,a,input,textarea,select,summary'))return;
-  const now=performance.now();session={id:e.pointerId,x:e.clientX,y:e.clientY,started:now,swiped:false,scrolling:false,timer:0};
-  try{track.setPointerCapture(e.pointerId);}catch{}
+ const excludedGestureTarget=target=>target.closest('button:not(.term),a,input,textarea,select,summary');
+ const startGesture=(id,x,y,target,canCapture=false)=>{
+  if(excludedGestureTarget(target))return;
+  const now=performance.now();session={id,x,y,target,started:now,swiped:false,scrolling:false,timer:0};
+  if(canCapture)try{track.setPointerCapture(id);}catch{}
   if(lastTap>0&&now-lastTap<500){lastTap=0;beginScroll(-1);}else session.timer=setTimeout(()=>{if(session&&!session.swiped)beginScroll(1);},1000);
- },{passive:true});
- track.addEventListener('pointermove',e=>{if(!session||session.id!==e.pointerId||session.swiped)return;const dx=e.clientX-session.x,dy=e.clientY-session.y,distance=Math.hypot(dx,dy);if(session.scrolling){e.preventDefault();return;}if(distance>16)clearTimeout(session.timer);const threshold=Math.max(34,65*100/(state.swipeSpeed||100));if(Math.abs(dy)>threshold&&Math.abs(dy)>Math.abs(dx)*1.15){session.swiped=true;clearTimeout(session.timer);lastTap=0;suppressClick=true;setActive(active+(dy<0?1:-1));e.preventDefault();}},{passive:false});
- stage.addEventListener('pointerup',finishPointer);stage.addEventListener('pointercancel',finishPointer);stage.addEventListener('lostpointercapture',finishPointer);
- stage.addEventListener('click',e=>{if(suppressClick){e.preventDefault();e.stopPropagation();suppressClick=false;}},true);
+ };
+ const moveGesture=(id,x,y,event)=>{
+  if(!session||session.id!==id||session.swiped)return;
+  const dx=x-session.x,dy=y-session.y,distance=Math.hypot(dx,dy);
+  if(session.scrolling){event.preventDefault();return;}
+  if(distance>16)clearTimeout(session.timer);
+  const threshold=Math.max(32,42*100/(state.swipeSpeed||120));
+  if(Math.abs(dy)>threshold&&Math.abs(dy)>Math.abs(dx)*1.15){session.swiped=true;clearTimeout(session.timer);lastTap=0;suppressClick=true;suppressClickTarget=session.target;suppressClickUntil=performance.now()+450;clearTimeout(suppressTimer);suppressTimer=setTimeout(()=>{suppressClick=false;suppressClickTarget=null;},250);setActive(active+(dy<0?1:-1));event.preventDefault();}
+ };
+ const endGesture=id=>{if(!session||session.id!==id)return;clearTimeout(session.timer);if(session.scrolling)stopScroll();if(!session.swiped&&!session.scrolling&&performance.now()-session.started<500)lastTap=performance.now();session=null;};
+ const hasTouchEvents=('ontouchstart'in window)||navigator.maxTouchPoints>0;
+ track.addEventListener('pointerdown',e=>{if(e.pointerType==='mouse'||!e.isPrimary||(hasTouchEvents&&e.pointerType==='touch'))return;startGesture(e.pointerId,e.clientX,e.clientY,e.target,true);},{passive:true});
+ track.addEventListener('pointermove',e=>moveGesture(e.pointerId,e.clientX,e.clientY,e),{passive:false});
+ stage.addEventListener('pointerup',e=>endGesture(e.pointerId));stage.addEventListener('pointercancel',e=>endGesture(e.pointerId));stage.addEventListener('lostpointercapture',e=>endGesture(e.pointerId));
+ track.addEventListener('touchstart',e=>{if(e.touches.length!==1)return;const t=e.changedTouches[0]||e.touches[0];startGesture(t.identifier,t.clientX,t.clientY,e.target);},{passive:true});
+ track.addEventListener('touchmove',e=>{if(!session)return;const t=[...e.changedTouches].find(x=>x.identifier===session.id)||[...e.touches].find(x=>x.identifier===session.id);if(!t)return;e.preventDefault();moveGesture(t.identifier,t.clientX,t.clientY,e);},{passive:false});
+ track.addEventListener('touchend',e=>{const t=[...e.changedTouches].find(x=>x.identifier===session?.id);if(t)endGesture(t.identifier);},{passive:true});
+ track.addEventListener('touchcancel',e=>{const t=[...e.changedTouches].find(x=>x.identifier===session?.id);if(t){clearTimeout(session.timer);stopScroll();session=null;}},{passive:true});
+ stage.addEventListener('click',e=>{const target=e.target;const same=suppressClickTarget&&(target===suppressClickTarget||target.contains?.(suppressClickTarget)||suppressClickTarget.contains?.(target));if(suppressClick&&same&&performance.now()<=suppressClickUntil){e.preventDefault();e.stopPropagation();}suppressClick=false;suppressClickTarget=null;clearTimeout(suppressTimer);},true);
  track.addEventListener('wheel',e=>{const card=cards[active],delta=e.deltaY;if(delta>0&&card.scrollTop+card.clientHeight<card.scrollHeight-2)card.scrollTop+=delta;else if(delta<0&&card.scrollTop>0)card.scrollTop+=delta;else if(Math.abs(delta)>35)setActive(active+(delta>0?1:-1));e.preventDefault();},{passive:false});
+ const closeMenuOnOutside=e=>{const onToggle=e.target===menuButton||menuButton.contains(e.target);if(!menu.hidden&&!menu.contains(e.target)&&!onToggle){menu.hidden=true;menuButton.setAttribute('aria-expanded','false');}};stage.addEventListener('pointerdown',closeMenuOnOutside);stage.addEventListener('touchstart',closeMenuOnOutside,{passive:true});
  menuButton.addEventListener('click',()=>{menu.hidden=!menu.hidden;menuButton.setAttribute('aria-expanded',String(!menu.hidden));});
  menu.querySelectorAll('[data-reader-step]').forEach(b=>b.onclick=()=>setActive(active+Number(b.dataset.readerStep)));
  menu.querySelector('#reader-home').onclick=()=>go('home');menu.querySelector('#reader-settings').onclick=()=>{menu.hidden=true;openSettings();};
