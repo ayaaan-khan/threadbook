@@ -670,3 +670,17 @@ body.site-locked dialog#pin-dialog{visibility:visible}
 .math-font-preview[data-math-font="bold"] .katex .mathnormal,.math-font-preview[data-math-font="bold"] .katex .mathrm{font-weight:700}
 .math-font-preview[data-math-font="sans"] .katex .mathnormal,.math-font-preview[data-math-font="sans"] .katex .mathrm{font-family:KaTeX_SansSerif;font-style:normal}
 .math-font-preview[data-math-font="mono"] .katex .mathnormal,.math-font-preview[data-math-font="mono"] .katex .mathrm{font-family:KaTeX_Typewriter;font-style:normal}
+
+.code-variants{margin:22px 0 28px;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:color-mix(in srgb,var(--surface) 82%,transparent)}
+.code-variant-tabs{display:flex;gap:6px;padding:8px;overflow-x:auto;border-bottom:1px solid var(--line);scrollbar-width:thin}
+.code-variant-tabs [role=tab]{flex:0 0 auto;min-height:40px;padding:8px 12px;border:1px solid transparent;border-radius:7px;color:var(--muted);font:500 .74rem var(--font-tech);white-space:nowrap}
+.code-variant-tabs [role=tab][aria-selected=true]{border-color:color-mix(in srgb,var(--signal) 36%,var(--line));background:color-mix(in srgb,var(--signal) 10%,var(--surface));color:var(--signal)}
+.code-variant-panel[hidden]{display:none}
+.code-variant-explanation{padding:14px 16px 4px;color:var(--muted);font-size:.84rem;line-height:1.8}
+.code-variant-panel .code-wrap{margin:10px 12px 13px}
+.scan-figure{margin:22px 0;padding:16px;border:1px solid var(--line);border-radius:9px;background:color-mix(in srgb,var(--math-surface) 78%,transparent);overflow-x:auto}
+.scan-figure figcaption{margin-bottom:12px;color:var(--text);font:500 .78rem var(--font-tech);letter-spacing:.035em}
+.scan-figure-row{display:grid;grid-template-columns:minmax(150px,1fr) minmax(220px,2fr);gap:10px;align-items:center;padding:7px 4px;border-top:1px solid color-mix(in srgb,var(--line) 75%,transparent)}
+.scan-figure-row strong{color:var(--muted);font-size:.73rem;font-weight:500}
+.scan-figure-row code{color:var(--signal);font:500 .78rem var(--font-tech);white-space:pre}
+@media(max-width:650px){.code-variant-tabs{gap:4px;padding:6px}.code-variant-tabs [role=tab]{padding:8px 10px;font-size:.68rem}.code-variant-explanation{padding:13px 12px 2px;font-size:.8rem}.code-variant-panel .code-wrap{margin:9px 8px 10px}.scan-figure{padding:12px}.scan-figure-row{grid-template-columns:125px minmax(245px,1fr);gap:8px}.scan-figure-row code{font-size:.7rem}}

@@ -148,3 +148,72 @@ problem('MPI-20','mpi-patterns','Trace an exchange, a distributed reduction, and
  [3,'Give the reduced vector conceptually and each Reduce_scatter output.',p('The elementwise sum is [111,222,333,444]. Rank 0 receives [111], rank 1 receives [222,333], and rank 2 receives [444]. Every rank supplies all four contribution entries and the same counts array [1,2,1]; no root is supplied. This collective adds corresponding entries before distributing segments, rather than routing an unchanged source block.')],
  [2,'Give the inclusive MPI_SUM Scan outputs and derive zero-based starting offsets.',p('The inclusive sums are [3,3,7]. Subtracting the local values [3,0,4] produces offsets [0,3,3]. Thus the middle rank has an empty range starting at 3 and the last rank begins at 3. An Exscan alternative directly supplies the excluded prefixes on ranks 1 and 2, but rank 0 must explicitly set its offset to 0 because its Exscan output is undefined.')]
  ],'Trace routing, elementwise combination, and prefixes as three different experiments.','A sum over matching vector positions is not the same operation as concatenating vectors.');
+
+const MPI_RING_ALLGATHER=`#include <mpi.h>
+#include <stdlib.h>
+#include <string.h>
+
+void ring_allgather(const long long *local, long long *all, int count,
+                    MPI_Comm ring) {
+    int rank, size, left, right;
+    MPI_Comm_rank(ring, &rank);
+    MPI_Comm_size(ring, &size);
+    MPI_Cart_shift(ring, 0, 1, &left, &right);
+    memcpy(all + (size_t)rank * count, local,
+           (size_t)count * sizeof *local);
+    long long *incoming = malloc((size_t)count * sizeof *incoming);
+    int origin = rank;
+    for (int step = 0; step < size - 1; ++step) {
+        MPI_Sendrecv(all + (size_t)origin * count, count, MPI_LONG_LONG_INT,
+                     right, 90, incoming, count, MPI_LONG_LONG_INT,
+                     left, 90, ring, MPI_STATUS_IGNORE);
+        origin = (origin - 1 + size) % size;
+        memcpy(all + (size_t)origin * count, incoming,
+               (size_t)count * sizeof *incoming);
+    }
+    free(incoming);
+}`;
+const MPI_MESH_GATHER=`#include <mpi.h>
+#include <stdlib.h>
+
+void mesh_gather(const long long *local, long long *root_result, int count,
+                 int rows, int cols, MPI_Comm parent) {
+    int dims[2] = {rows, cols}, periods[2] = {0, 0};
+    int rank, coords[2];
+    MPI_Comm mesh, row_comm, col_comm;
+    MPI_Cart_create(parent, 2, dims, periods, 0, &mesh);
+    MPI_Comm_rank(mesh, &rank);
+    MPI_Cart_coords(mesh, rank, 2, coords);
+    MPI_Comm_split(mesh, coords[0], coords[1], &row_comm);
+    MPI_Comm_split(mesh, coords[1], coords[0], &col_comm);
+    long long *row_data = coords[1] == 0
+        ? malloc((size_t)count * cols * sizeof *row_data) : NULL;
+    MPI_Gather(local, count, MPI_LONG_LONG_INT,
+               row_data, count, MPI_LONG_LONG_INT, 0, row_comm);
+    if (coords[1] == 0)
+        MPI_Gather(row_data, count * cols, MPI_LONG_LONG_INT,
+                   root_result, count * cols, MPI_LONG_LONG_INT, 0, col_comm);
+    free(row_data);
+    MPI_Comm_free(&col_comm);
+    MPI_Comm_free(&row_comm);
+    MPI_Comm_free(&mesh);
+}`;
+LESSONS.find(l=>l.id==='mpi-patterns').body +=
+h('Let the network shape the collective schedule')+
+p(`A ${term('virtual process topology')} gives ranks coordinates and neighbor relationships. The following algorithms assume a logical topology was created to match the intended ring or mesh links; MPI does not promise that the operating system maps those neighbors onto physically adjacent machines. The existing d-dimensional ${term('hypercube')} gather combines rank intervals along one binary dimension per stage. Here are two more concrete choices: circulate blocks on a one-dimensional periodic ring, or gather first across mesh rows and then along one mesh column.`)+
+h('Circulate blocks around a ring or one torus dimension')+
+p('In a one-dimensional torus, every rank has a left and right neighbor, including wraparound from the last rank to rank zero. For equal-sized contributions, each round sends the block most recently received to the right and receives the next block from the left. After P−1 rounds every rank has all P contributions. The code assumes `ring` is a one-dimensional periodic Cartesian communicator and stores results in increasing Cartesian-rank order. A d-dimensional torus can apply ring-style exchanges one coordinate dimension at a time; each phase must forward the blocks already learned in that dimension, while keeping their coordinate-derived displacements.')+
+h('Use a two-phase gather on a 2-D mesh')+
+p('For an R×C nonperiodic mesh with root at coordinate (0,0), first gather each row toward its column-zero rank. Each row root now owns C consecutive rank contributions. Then gather those row buffers up column zero to the root. This takes two collective stages and keeps the second-stage messages grouped by row. It works for rectangular meshes and does not require a power-of-two number of ranks. The shown example assumes one equal count per rank, a full communicator of R×C ranks, row-major Cartesian rank order, and counts that fit MPI’s `int` interface; use a vector collective for unequal contributions and large-count routines when required.')+
+worked('Trace the two topology schedules with six contributions.', ['On a four-rank ring, rank 0 starts with A0, receives A3 in round 1, A2 in round 2, and A1 in round 3. It stores each received block at its source-rank displacement, so its final output is [A0,A1,A2,A3].','On a 2×3 mesh, the row gathers produce [A00,A01,A02] at (0,0) and [A10,A11,A12] at (1,0). The column gather then sends the second row buffer to (0,0).'], 'The ring gives every rank every contribution after three rounds. The mesh gather gives only root (0,0) all six contributions, in row-major rank order. The required destination pattern determines which collective is appropriate.')+
+codeVariants([
+ {label:'C/MPI · ring or 1-D torus',code:MPI_RING_ALLGATHER,explanation:'Create `ring` with MPI_Cart_create using dimensions {P} and periods {1}. MPI_Cart_shift obtains the two wraparound neighbors. Every round forwards one block and receives one new block; `origin` tracks which rank owns the outgoing block so the final buffer is rank ordered. The network schedule has P−1 rounds, sends count items per round, and uses O(P·count) output storage per rank. The two buffers must not overlap.'},
+ {label:'C/MPI · 2-D mesh gather',code:MPI_MESH_GATHER,explanation:'Create a nonperiodic Cartesian communicator with dimensions {R,C} and reorder disabled. Splitting by row then column makes column-zero the root of every row communicator; splitting by column then row makes row-zero root of the column-zero communicator. The first MPI_Gather combines C inputs per row. Only column-zero ranks then enter the second gather, whose communicator consists exactly of those row roots. `root_result` is significant only at Cartesian rank zero; the product count and allocation sizes must not overflow.'}
+]);
+LESSONS.find(l=>l.id==='mpi-patterns').sources.push({title:'Open MPI · MPI_Cart_create',url:'https://docs.open-mpi.org/en/v5.0.x/man-openmpi/man3/MPI_Cart_create.3.html'},{title:'Open MPI · MPI_Cart_shift',url:'https://docs.open-mpi.org/en/v5.0.x/man-openmpi/man3/MPI_Cart_shift.3.html'},{title:'Open MPI · MPI_Comm_split',url:'https://docs.open-mpi.org/en/v5.0.x/man-openmpi/man3/MPI_Comm_split.3.html'});
+Object.assign(GLOSSARY,{
+ 'hypercube':['Hypercube topology','A network model where each rank has a d-bit coordinate and neighbors differ in one bit. With P=2ᵈ ranks, there are d dimensions; XOR with 2ᵏ selects the neighbor in dimension k.','mpi-patterns'],
+ 'ring topology':['Ring topology','Ranks form a cycle, each with a left and right neighbor. A circulating algorithm can move one rank’s block per round; P−1 rounds suffice for every rank to learn all equal-sized blocks.','mpi-patterns'],
+ 'torus topology':['Torus topology','A mesh with periodic wraparound links. A one-dimensional torus is a ring; higher-dimensional tori connect opposite edges along each coordinate dimension.','mpi-patterns'],
+ 'mesh topology':['Mesh topology','Ranks are arranged in a grid with neighbor links between adjacent coordinates. A two-dimensional mesh can gather across rows and then along a column.','mpi-patterns']
+});

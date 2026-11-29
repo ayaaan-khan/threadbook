@@ -191,6 +191,7 @@ document.addEventListener('click',async e=>{
  const lesson=e.target.closest('[data-lesson]');if(lesson){go(lesson.dataset.lesson);return;}
  const view=e.target.closest('[data-view]');if(view){go(view.dataset.view);return;}
  const termButton=e.target.closest('[data-term]');if(termButton){showTerm(termButton.dataset.term);return;}
+ const codeTab=e.target.closest('[data-code-variant]');if(codeTab){const group=codeTab.closest('.code-variants'),index=codeTab.dataset.codeVariant;group.querySelectorAll('[data-code-variant]').forEach(tab=>{const selected=tab===codeTab;tab.setAttribute('aria-selected',String(selected));tab.tabIndex=selected?0:-1;});group.querySelectorAll('.code-variant-panel').forEach((panel,i)=>panel.hidden=String(i)!==index);return;}
  const copy=e.target.closest('.copy-code');if(copy){try{await navigator.clipboard.writeText($('code',copy.closest('.code-wrap')).textContent);toast('Code copied.');}catch{toast('Select the code to copy it from your browser.');}return;}
  const sl=e.target.closest('[data-search-lesson]');if(sl){$('#search-dialog').close();go(sl.dataset.searchLesson);return;}
  const st=e.target.closest('[data-search-term]');if(st){$('#search-dialog').close();showTerm(st.dataset.searchTerm);}

@@ -286,6 +286,193 @@ code(CUDA_BITONIC_1024, 'CUDA C++ · complete host and device example')+
 p('The `partner > i` test assigns each pair to exactly one lower-index thread; otherwise two threads would race while swapping the same pair. The comparison direction alternates by subsequence so intermediate runs become bitonic, then the final k=1024 pass makes the entire array ascending. Every block thread reaches every barrier. This assumes 1,024 integers fit in shared memory (4 KiB), the block launches successfully, and CUDA calls succeed; production code should check every return status and verify output.')+
 p('There are 55 sequential compare-exchange stages and N/2 comparisons per stage: 28,160 comparisons total. Work is Θ(N log²N), stage depth Θ(log²N), and shared storage Θ(N). One block limits the sort to one block’s resources, so it is a useful exam construction for exactly 1,024 values, not a general scalable sort.');
 
+const prefixScanRows=rows=>`<figure class="scan-figure"><figcaption>${rows.title}</figcaption>${rows.items.map(([label,values])=>`<div class="scan-figure-row"><strong>${label}</strong><code>${values}</code></div>`).join('')}</figure>`;
+const hillisSteeleFigure=prefixScanRows({title:'Hillis–Steele: each round doubles how far a value can see',items:[
+ ['Input','1  2  3  4  5  6  7  8'],['distance 1','1  3  5  7  9  11  13  15'],['distance 2','1  3  6  10  14  18  22  26'],['distance 4','1  3  6  10  15  21  28  36']
+]});
+const blellochFigure=prefixScanRows({title:'Blelloch tree for addition: internal totals rise, exclusive prefixes flow back down',items:[
+ ['Leaves','1  2  3  4  5  6  7  8'],['Up-sweep · stride 1','1  3  3  7  5  11  7  15'],['Up-sweep · stride 2','1  3  3  10  5  11  7  26'],['Up-sweep · stride 4','1  3  3  10  5  11  7  36'],['Root becomes identity 0','1  3  3  10  5  11  7  0'],['Down-sweep · stride 4','1  3  3  0  5  11  7  10'],['Down-sweep · stride 2','1  0  3  3  5  10  7  21'],['Down-sweep · stride 1','0  1  3  6  10  15  21  28'],['Inclusive result · add each input','1  3  6  10  15  21  28  36']
+]});
+const PREFIX_HS_CUDA=`#include <cuda_runtime.h>
+
+__global__ void hillis_step(const long long *src, long long *dst, int n,
+                            int distance) {
+    int i = blockIdx.x * blockDim.x + threadIdx.x;
+    if (i < n) {
+        long long value = src[i];
+        if (i >= distance) value += src[i - distance];
+        dst[i] = value;
+    }
+}
+
+cudaError_t hillis_steele_scan(long long *a, long long *b, int n,
+                               long long **result) {
+    long long *src = a;
+    long long *dst = b;
+    for (int distance = 1; distance < n;) {
+        int blocks = (n - 1) / 256 + 1;
+        hillis_step<<<blocks, 256>>>(src, dst, n, distance);
+        long long *tmp = src;
+        src = dst;
+        dst = tmp;
+        if (distance > n / 2) break;
+        distance *= 2;
+    }
+    *result = src;
+    return cudaGetLastError();
+}`;
+const PREFIX_HS_HYBRID=`#include <mpi.h>
+#include <omp.h>
+#include <stdlib.h>
+#include <string.h>
+
+void hillis_steele_scan(const long long *local, long long *prefix, int n,
+                        MPI_Comm comm) {
+    int rank;
+    MPI_Comm_rank(comm, &rank);
+    long long *a = malloc((size_t)n * sizeof *a);
+    long long *b = malloc((size_t)n * sizeof *b);
+    if (n > 0) memcpy(a, local, (size_t)n * sizeof *a);
+    #pragma omp parallel shared(a, b, n)
+    {
+        for (int distance = 1; distance < n;) {
+            #pragma omp for
+            for (int i = 0; i < n; ++i)
+                b[i] = a[i] + (i >= distance ? a[i - distance] : 0);
+            #pragma omp single
+            {
+                long long *tmp = a;
+                a = b;
+                b = tmp;
+            }
+            if (distance > n / 2) break;
+            distance *= 2;
+        }
+    }
+    long long local_total = n > 0 ? a[n - 1] : 0;
+    long long rank_offset = 0;
+    MPI_Exscan(&local_total, &rank_offset, 1, MPI_LONG_LONG_INT, MPI_SUM, comm);
+    if (rank == 0) rank_offset = 0;
+    #pragma omp parallel for
+    for (int i = 0; i < n; ++i) prefix[i] = a[i] + rank_offset;
+    free(b);
+    free(a);
+}`;
+const PREFIX_BLELLOCH_CUDA=`#include <cuda_runtime.h>
+
+__global__ void blelloch_scan(const long long *input, long long *output,
+                              int n) {
+    extern __shared__ long long tree[];
+    int t = threadIdx.x;
+    int a = 2 * t;
+    int b = a + 1;
+    int padded = 2 * blockDim.x;
+    tree[a] = a < n ? input[a] : 0;
+    tree[b] = b < n ? input[b] : 0;
+    __syncthreads();
+    for (int stride = 1; stride < padded; stride <<= 1) {
+        int right = (t + 1) * 2 * stride - 1;
+        if (right < padded) tree[right] += tree[right - stride];
+        __syncthreads();
+    }
+    if (t == 0) tree[padded - 1] = 0;
+    __syncthreads();
+    for (int stride = padded >> 1; stride > 0; stride >>= 1) {
+        int right = (t + 1) * 2 * stride - 1;
+        if (right < padded) {
+            long long left_total = tree[right - stride];
+            tree[right - stride] = tree[right];
+            tree[right] += left_total;
+        }
+        __syncthreads();
+    }
+    if (a < n) output[a] = tree[a] + input[a];
+    if (b < n) output[b] = tree[b] + input[b];
+}
+
+cudaError_t launch_blelloch_scan(const long long *input, long long *output,
+                                 int n) {
+    int padded = 2;
+    while (padded < n) padded <<= 1;
+    blelloch_scan<<<1, padded / 2, (size_t)padded * sizeof(long long)>>>(
+        input, output, n);
+    return cudaGetLastError();
+}`;
+const PREFIX_BLELLOCH_HYBRID=`#include <mpi.h>
+#include <omp.h>
+#include <stdlib.h>
+
+void blelloch_scan(const long long *local, long long *prefix, int n,
+                   MPI_Comm comm) {
+    int rank;
+    MPI_Comm_rank(comm, &rank);
+    int padded = 2;
+    while (padded < n) padded <<= 1;
+    long long *tree = calloc((size_t)padded, sizeof *tree);
+    long long local_total = 0;
+    #pragma omp parallel shared(tree, local_total)
+    {
+        #pragma omp for
+        for (int i = 0; i < padded; ++i)
+            tree[i] = i < n ? local[i] : 0;
+        for (int stride = 1; stride < padded; stride <<= 1) {
+            #pragma omp for
+            for (int right = 2 * stride - 1; right < padded;
+                 right += 2 * stride)
+                tree[right] += tree[right - stride];
+        }
+        #pragma omp single
+        {
+            local_total = tree[padded - 1];
+            tree[padded - 1] = 0;
+        }
+        for (int stride = padded >> 1; stride > 0; stride >>= 1) {
+            #pragma omp for
+            for (int right = 2 * stride - 1; right < padded;
+                 right += 2 * stride) {
+                long long left_total = tree[right - stride];
+                tree[right - stride] = tree[right];
+                tree[right] += left_total;
+            }
+        }
+        #pragma omp for
+        for (int i = 0; i < n; ++i)
+            prefix[i] = tree[i] + local[i];
+    }
+    long long rank_offset = 0;
+    MPI_Exscan(&local_total, &rank_offset, 1, MPI_LONG_LONG_INT, MPI_SUM, comm);
+    if (rank == 0) rank_offset = 0;
+    #pragma omp parallel for
+    for (int i = 0; i < n; ++i) prefix[i] += rank_offset;
+    free(tree);
+}`;
+LESSONS.find(l=>l.id==='prefix').body +=
+h('Trace the CUDA lecture’s upsweep and downsweep')+
+p(`The IISc prefix-computation lecture places one input value at each leaf of a balanced binary tree. In the ${term('upsweep')}, each active thread combines the two child totals and writes the result at the right child’s tree position. The first round combines adjacent leaves; the next round combines groups of four; each later round doubles the group size. After log₂N rounds, the root is the total of the whole array. These are subtree totals, not yet the requested answer for every leaf.`)+
+p('For eight inputs, the lecture’s example is [1,2,3,4,5,6,7,8]. The first upsweep round writes 3, 7, 11, and 15 at the ends of adjacent pairs. The next writes 10 and 26 at the ends of four-element groups; the last writes 36 at the root. Each active node has one writer, so threads in one level can work in parallel. A barrier between levels ensures a parent never reads a child before that child’s sum is ready.')+
+blellochFigure+
+p(`The ${term('downsweep')} changes the meaning of each tree cell from “sum of this subtree” to “sum of all leaves before this subtree.” First save the root total if the application needs it, then replace the root with the identity: zero for addition. At a parent, the left child inherits the parent’s incoming prefix. The right child receives the parent’s incoming prefix plus the saved total of the left subtree. That is why the exchange must save the old left value before overwriting it. At the leaves, the tree now holds exclusive prefixes; adding each original leaf produces inclusive prefixes.`)+
+p('For a noncommutative associative operation, keep the operand order: the right prefix is parent-prefix followed by the left-subtree total. Reversing those operands can silently break scans such as string concatenation or matrix products. This CUDA version pads with zero to a power of two and handles an odd final input by ignoring padded outputs. Its one-block shared-memory tree is suitable only while the padded array and thread count fit the device’s block limits. The lecture’s kernel is a teaching building block; production scans usually combine block totals hierarchically or use a tuned library primitive.')+
+h('Compare a distance-doubling scan with the tree scan')+
+p('Hillis–Steele uses a simpler rule: in round d, every position i reads the previous round’s value at i and, if i≥d, the value at i−d. Each round doubles the distance over which information has propagated. The input in the figure needs three rounds because ⌈log₂8⌉=3. Separate source and destination arrays are important: if one thread reads a value another has already overwritten in the same round, the result depends on execution order.')+
+hillisSteeleFigure+
+p('Both algorithms have logarithmic parallel depth, but their work differs. Hillis–Steele performs Θ(n log n) additions because many positions are updated in every round. Blelloch performs n−1 upsweep and n−1 downsweep additions, so its work is Θ(n), with 2log₂n levels. The simpler distance-doubling method can still be useful for short vectors, hardware shuffle operations, or teaching the idea of parallel propagation. For a large input, the lower work of Blelloch matters, though memory traffic, synchronization, and launch costs also affect the measured time.')+
+h('Switch between CUDA and OpenMP plus MPI implementations')+
+p('Each tab changes both the code and the implementation-specific notes. The CUDA snippets operate on device buffers. The OpenMP+MPI snippets assume each rank already owns one contiguous input chunk in host memory. All four snippets return the global inclusive sum-prefix on each rank’s local output range. For an exclusive output, subtract the corresponding input value after the inclusive result is formed. Every addition must fit in signed 64-bit range.')+
+codeVariants([
+ {label:'CUDA · Hillis–Steele',code:PREFIX_HS_CUDA,explanation:'Each kernel launch is one complete distance-doubling round. It reads one array, writes a separate array, and the host swaps their roles. Launches in the same CUDA stream execute in order, supplying a global phase boundary between rounds. The caller provides two device buffers of n values and waits for completion before reading the returned buffer. This is a single-device scan; it does not distribute elements across GPUs.'},
+ {label:'OpenMP + MPI · Hillis–Steele',code:PREFIX_HS_HYBRID,explanation:'Each MPI rank scans its own contiguous chunk with OpenMP. The implicit barrier at the end of each worksharing loop completes a round, and the single region swaps the shared buffers before the next round. MPI_Exscan then gives each rank the sum of earlier ranks; rank zero explicitly replaces its undefined receive value with zero. The local work is Θ(n log n), so this is the clear distance-doubling variant rather than the work-efficient choice for large chunks.'},
+ {label:'CUDA · Blelloch tree',code:PREFIX_BLELLOCH_CUDA,explanation:'This follows the lecture’s shared-memory upsweep and downsweep in one block. The caller launches one block with padded/2 threads and padded*sizeof(long long) dynamic shared memory, where padded is the next power of two and at least two. Every thread reaches every barrier. The block-size restriction is real: larger inputs need a multi-block hierarchy, not more blocks running this same kernel independently.'},
+ {label:'OpenMP + MPI · Blelloch tree',code:PREFIX_BLELLOCH_HYBRID,explanation:'OpenMP threads cooperate over a padded tree inside each rank. A worksharing loop completes each tree level before the next; a single thread saves the local total and clears the root for the exclusive downsweep. The code adds each original input to convert local exclusive prefixes to inclusive ones. MPI_Exscan supplies the preceding-rank offset, and a final parallel loop adds it to this rank’s outputs.'}
+]);
+LESSONS.find(l=>l.id==='prefix').sources.push({title:'IISc DS221 · Prefix Computations lecture PDF',url:'https://cds.iisc.ac.in/wp-content/uploads/PrefixAlgorithms.pdf'},{title:'NVIDIA CUDA C++ · Kernel synchronization and execution',url:'https://docs.nvidia.com/cuda/cuda-c-programming-guide/' });
+Object.assign(GLOSSARY,{
+ 'upsweep':['Up-sweep','The bottom-up phase of a tree scan. Each internal node combines the totals from its left and right subtrees until the root contains the total of the full input.','prefix'],
+ 'downsweep':['Down-sweep','The top-down phase of a tree scan. Starting with the identity at the root, it sends each subtree the combined value of all leaves before that subtree. The leaf values become exclusive prefixes.','prefix'],
+ 'Hillis-Steele scan':['Hillis–Steele scan','A distance-doubling prefix algorithm. Each round combines a position with the value a power-of-two distance earlier; it has logarithmic depth and Θ(n log n) work.','prefix'],
+ 'Blelloch scan':['Blelloch scan','A work-efficient tree prefix algorithm with an up-sweep to form subtree totals and a down-sweep to distribute prefixes. It uses Θ(n) work and Θ(log n) depth.','prefix']
+});
+
 problem('PC-01','parallel-architecture','Separate a race from a cache-line ownership problem',
 p('Assume a cache-coherent shared-memory CPU with 64-byte cache lines. An array of 8-byte unsigned counters begins at a 64-byte aligned address. Thread 0 alone repeatedly increments counter[0]; thread 1 alone repeatedly increments counter[1]. Counters begin at zero, each thread performs exactly 1,000 increments, unsigned overflow does not occur, and the main thread reads only after joining both threads.'),[
 [3,'Give final values and determine whether these accesses race.',p('Each location has exactly one writer and no concurrent readers in this program. Each writer performs 1,000 sequential increments of its own location, so both counters end at 1,000. The post-join reads occur after completion. Sharing a line does not itself make distinct scalar objects the same memory location, so this ownership pattern has no data race.')],
