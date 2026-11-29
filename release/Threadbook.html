@@ -568,12 +568,19 @@ h1,h2,h3,h4{font-weight:500}
 #change-pin-form{display:grid;gap:13px;padding-top:10px}
 #change-pin-form label{display:grid;gap:7px;font-size:.85rem;color:var(--muted)}
 #change-pin-form input{font-family:var(--font-tech);font-size:1rem;min-height:44px;border:1px solid var(--line);border-radius:5px;background:var(--bg);color:var(--text);padding:9px 12px}
-.pin-dialog{width:420px}
-.pin-dialog h2{font-family:var(--font-heading);font-size:1.7rem;font-weight:500;letter-spacing:.015em;line-height:1.45;margin:10px 0}
-.pin-dialog>p{font-size:.95rem;line-height:1.9;color:var(--muted);margin-bottom:23px}
-#pin-form{display:grid;gap:12px}
-#pin-form label{font-family:var(--font-tech);font-size:.7rem;color:var(--muted)}
-#sign-in-pin{width:100%;font-family:var(--font-tech);font-size:1.8rem;letter-spacing:.4em;border:1px solid var(--line);border-radius:6px;padding:13px 16px;background:var(--bg);color:var(--text);min-height:61px}
+.pin-dialog{width:min(360px,calc(100vw - 32px));padding:24px 23px 19px;border:1px solid color-mix(in srgb,var(--signal) 34%,var(--line));background:radial-gradient(ellipse at 50% 0%,color-mix(in srgb,var(--signal) 13%,var(--surface)),var(--surface) 68%)}
+.pin-heading{margin:0 0 22px;text-align:center;font:600 .78rem var(--font-tech);letter-spacing:.32em;color:var(--signal)}
+#pin-form{display:grid;justify-items:center;gap:15px}
+#sign-in-pin{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+.pin-dots{display:flex;justify-content:center;gap:18px;padding:5px 0 10px}
+.pin-dots span{width:13px;height:13px;border:1px solid color-mix(in srgb,var(--signal) 50%,var(--line));border-radius:50%;background:#080a0d;box-shadow:inset 0 1px 4px #0008;transition:transform .16s,background .16s,box-shadow .16s}
+.pin-dots span.filled{transform:scale(1.12);border-color:var(--signal);background:var(--signal);box-shadow:0 0 13px color-mix(in srgb,var(--signal) 72%,transparent)}
+.pin-keypad{width:min(100%,270px);display:grid;grid-template-columns:repeat(3,1fr);gap:9px}
+.pin-keypad button{min-height:58px;border:1px solid color-mix(in srgb,var(--line) 82%,var(--signal));border-radius:13px;background:color-mix(in srgb,var(--surface) 78%,#080a0d);font:500 1.22rem var(--font-tech);color:var(--text);transition:transform .1s,border-color .14s,background .14s,box-shadow .14s;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+.pin-keypad button:active{transform:scale(.94);border-color:var(--signal);background:color-mix(in srgb,var(--signal) 18%,var(--surface));box-shadow:0 0 16px color-mix(in srgb,var(--signal) 25%,transparent)}
+.pin-keypad button[data-pin-action]{font-size:1.12rem;color:var(--signal)}
+#pin-error{width:100%;min-height:22px;margin:0;text-align:center;color:var(--signal);font-size:.78rem;line-height:1.5}
+@media(max-width:420px){.pin-dialog{padding:22px 18px 16px}.pin-keypad{width:min(100%,250px)}.pin-keypad button{min-height:56px}}
 #pin-error{color:var(--purple);font-size:.85rem;line-height:1.8;min-height:24px}
 @media(max-width:650px){.lesson-body,.exam-statement,.exam-parts,.exam-solution-body{line-height:1.95}.equation{font-size:1.04em;padding:17px 16px;line-height:1.9;letter-spacing:.018em;margin:22px 0}.course-index-header h1{font-size:1.6rem}.lesson-header h1,.exam-header h1{font-size:1.95rem;line-height:1.4}.brand,.sidebar .brand{font-size:1.02rem}.theme-options{gap:8px}.theme-options button{font-size:.61rem}.ambient-field{opacity:.44}}
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important;animation:none!important}.ambient-field>span{will-change:auto}}
@@ -719,7 +726,7 @@ body.site-locked dialog#pin-dialog{visibility:visible}
     <details id="change-pin-section" hidden><summary>Change sign-in PIN</summary><form id="change-pin-form"><label>Current PIN<input id="current-pin" type="tel" inputmode="numeric" pattern="[0-9]{4,8}" minlength="4" maxlength="8" autocomplete="one-time-code" enterkeyhint="go" required></label><label>New PIN<input id="new-pin" type="tel" inputmode="numeric" pattern="[0-9]{4,8}" minlength="4" maxlength="8" autocomplete="new-password" enterkeyhint="go" required></label><button class="button secondary" type="submit">Update PIN</button><p id="change-pin-status" class="small quiet" aria-live="polite"></p></form></details></section>
     <h3>Take your learning with you</h3><p class="small quiet">Your notes and lesson progress stay in this browser. Export a backup to carry them to another device.</p><div class="backup-actions"><button id="export-data" class="button secondary">Export backup</button><button id="import-data" class="button secondary">Import backup</button><input type="file" id="import-file" accept="application/json" hidden></div><p id="backup-status" class="small" aria-live="polite"></p>
   </dialog>
-  <dialog id="pin-dialog" class="pin-dialog"><div class="dialog-heading"><span class="eyebrow">YOUR SHARED READING SPACE</span></div><h2>Make yourself at home.</h2><p>Enter your 4 to 8 digit PIN to open your learning space. Comfort settings can follow you between devices.</p><form id="pin-form"><label for="sign-in-pin">Your PIN</label><input id="sign-in-pin" type="text" inputmode="numeric" pattern="[0-9]{4,8}" minlength="4" maxlength="8" autocomplete="one-time-code" enterkeyhint="go" required><button class="button primary" type="submit" id="pin-submit">Enter Threadbook</button><p id="pin-error" role="status" class="small"></p></form></dialog>
+  <dialog id="pin-dialog" class="pin-dialog"><div class="pin-heading">PIN</div><form id="pin-form"><input id="sign-in-pin" type="hidden" autocomplete="off"><div id="pin-dots" class="pin-dots" role="img" aria-label="PIN, 0 of 4 digits entered"><span></span><span></span><span></span><span></span></div><div id="pin-keypad" class="pin-keypad" aria-label="PIN keypad"><button type="button" data-pin-digit="1" aria-label="1">1</button><button type="button" data-pin-digit="2" aria-label="2">2</button><button type="button" data-pin-digit="3" aria-label="3">3</button><button type="button" data-pin-digit="4" aria-label="4">4</button><button type="button" data-pin-digit="5" aria-label="5">5</button><button type="button" data-pin-digit="6" aria-label="6">6</button><button type="button" data-pin-digit="7" aria-label="7">7</button><button type="button" data-pin-digit="8" aria-label="8">8</button><button type="button" data-pin-digit="9" aria-label="9">9</button><span aria-hidden="true"></span><button type="button" data-pin-digit="0" aria-label="0">0</button><button type="button" data-pin-action="backspace" aria-label="Delete last digit">⌫</button></div><button class="sr-only" type="submit" id="pin-submit" tabindex="-1">Enter</button><p id="pin-error" role="status" class="small" aria-live="polite"></p></form></dialog>
   <div id="toast" class="toast" role="status" hidden></div>
 <template id="font-licenses">chakra-petch-OFL.txt
 Copyright 2018 The Chakra Petch Project Authors (https://github.com/m4rc1e/Chakra-Petch.git)
@@ -3529,7 +3536,7 @@ window.ThreadbookSync=(()=>{
  const readStorage=key=>{try{return JSON.parse(localStorage.getItem(key)||'null');}catch{return null;}};
  const writeStorage=(key,value)=>{try{value===null?localStorage.removeItem(key):localStorage.setItem(key,JSON.stringify(value));}catch{}};
  const ownPrefs=value=>Object.fromEntries(Object.entries(value||{}).filter(([k])=>KEYS.includes(k)));
- function gate(locked){document.body.classList.toggle('site-locked',locked);const dialog=el('pin-dialog');if(locked){if(!dialog.open)dialog.showModal();setTimeout(()=>el('sign-in-pin').focus(),0);}else if(dialog.open)dialog.close();}
+ function gate(locked){document.body.classList.toggle('site-locked',locked);const dialog=el('pin-dialog');if(locked){if(!dialog.open)dialog.showModal();}else if(dialog.open)dialog.close();}
  function status(message){if(el('sync-status'))el('sync-status').textContent=message;if(el('sync-sign-in'))el('sync-sign-in').hidden=!!token;if(el('sync-sign-out'))el('sync-sign-out').hidden=!token;if(el('change-pin-section'))el('change-pin-section').hidden=!token;}
  function rememberPending(){writeStorage(PENDING_KEY,pending);}
  function signOutLocal(message){epoch++;token='';revision=-1;writeStorage(SESSION_KEY,null);status(message||'Sign in with your PIN to sync your reading settings.');gate(true);}
@@ -3551,22 +3558,23 @@ window.ThreadbookSync=(()=>{
   }catch(error){if(version!==epoch)return;if(error.status===401)signOutLocal('Enter your PIN again to continue syncing. Your local settings are kept.');else{retryDelay=15000;status('Saved on this device. Sync will retry when the connection returns.');if(document.body.classList.contains('site-locked'))el('pin-error').textContent='Connect to the internet to verify your PIN and open Threadbook.';}}
   finally{running=false;if(version===epoch&&token&&Object.keys(pending).length)schedule(retryDelay);}
  }
- function openPin(){if(el('settings-dialog').open)el('settings-dialog').close();el('pin-error').textContent='';el('sign-in-pin').value='';if(!el('pin-dialog').open)el('pin-dialog').showModal();el('sign-in-pin').focus();}
+ function updatePinDots(){const value=el('sign-in-pin').value;el('pin-dots').setAttribute('aria-label',`PIN, ${value.length} of 4 digits entered`);el('pin-dots').querySelectorAll('span').forEach((dot,index)=>dot.classList.toggle('filled',index<value.length));}
+ function openPin(){if(el('settings-dialog').open)el('settings-dialog').close();el('pin-error').textContent='';el('sign-in-pin').value='';updatePinDots();if(!el('pin-dialog').open)el('pin-dialog').showModal();}
  async function login(event){
-  event.preventDefault();const pin=el('sign-in-pin').value;if(!/^\d{4,8}$/.test(pin)){el('pin-error').textContent='Enter your 4 to 8 digit PIN.';return;}
-  const version=++epoch;el('pin-submit').disabled=true;el('pin-error').textContent='';
+  event.preventDefault();const pin=el('sign-in-pin').value;if(!/^\d{4}$/.test(pin)){el('pin-error').textContent='Enter all four digits.';return;}
+  const version=++epoch;el('pin-submit').disabled=true;el('pin-keypad').querySelectorAll('button').forEach(button=>button.disabled=true);el('pin-error').textContent='';
   try{
   const data=await request('/api/login','POST',{pin},'');if(version!==epoch)return;token=data.token;revision=-1;gate(false);
    for(const [key,value] of Object.entries(window.ThreadbookComfort.read()))if(!Object.hasOwn(data.preferences||{},key)&&!Object.hasOwn(pending,key))pending[key]=value;rememberPending();
-   applyServer(data);el('sign-in-pin').value='';gate(false);status('Signed in. Syncing your comfort settings…');schedule();
-  }catch(error){if(version===epoch)el('pin-error').textContent=error.message||'Could not sign in. Please retry.';}
-  finally{el('pin-submit').disabled=false;}
+   applyServer(data);el('sign-in-pin').value='';updatePinDots();gate(false);status('Signed in. Syncing your comfort settings…');schedule();
+  }catch(error){if(version===epoch){el('pin-error').textContent=error.message||'Could not sign in. Please retry.';el('sign-in-pin').value='';updatePinDots();}}
+  finally{el('pin-submit').disabled=false;el('pin-keypad').querySelectorAll('button').forEach(button=>button.disabled=false);}
  }
  async function logout(){const previous=token;signOutLocal();if(previous)try{await request('/api/logout','POST',{},previous);}catch{}}
  async function changePin(event){event.preventDefault();const currentPin=el('current-pin').value,newPin=el('new-pin').value;el('change-pin-status').textContent='Updating…';try{await request('/api/change-pin','POST',{currentPin,newPin});el('current-pin').value='';el('new-pin').value='';el('change-pin-status').textContent='PIN updated. Other devices will need the new PIN.';}catch(error){el('change-pin-status').textContent=error.message;}}
  function init(){
   if(initialized)return;initialized=true;pending=ownPrefs(readStorage(PENDING_KEY));writeStorage(SESSION_KEY,null);token='';
-  el('sync-sign-in').onclick=openPin;el('sync-sign-out').onclick=logout;el('pin-form').onsubmit=login;el('pin-dialog').addEventListener('cancel',e=>e.preventDefault());el('pin-form').addEventListener('input',e=>{if(e.target.id==='sign-in-pin')e.target.value=e.target.value.replace(/\D/g,'').slice(0,8);});for(const id of ['current-pin','new-pin'])el(id).addEventListener('input',e=>e.target.value=e.target.value.replace(/\D/g,'').slice(0,8));el('change-pin-form').onsubmit=changePin;
+  el('sync-sign-in').onclick=openPin;el('sync-sign-out').onclick=logout;el('pin-form').onsubmit=login;el('pin-dialog').addEventListener('cancel',e=>e.preventDefault());el('pin-keypad').addEventListener('click',e=>{const key=e.target.closest('button');if(!key||key.disabled)return;const input=el('sign-in-pin');if(key.dataset.pinAction==='backspace')input.value=input.value.slice(0,-1);else if(key.dataset.pinDigit&&input.value.length<4)input.value+=key.dataset.pinDigit;updatePinDots();el('pin-error').textContent='';if(input.value.length===4)setTimeout(()=>{if(el('pin-dialog').open&&!el('pin-submit').disabled)el('pin-form').requestSubmit();},100);});for(const id of ['current-pin','new-pin'])el(id).addEventListener('input',e=>e.target.value=e.target.value.replace(/\D/g,'').slice(0,8));el('change-pin-form').onsubmit=changePin;
   status(token?'Checking your saved comfort settings…':'Enter your PIN to open Threadbook.');gate(true);
   if(API.startsWith('__')){status('Cloud sign-in is unavailable. Enter Threadbook after the sync API is connected.');gate(true);return;}
   if(token)tick();else setTimeout(openPin,0);
