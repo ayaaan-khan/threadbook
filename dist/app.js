@@ -25,12 +25,12 @@ const groupFor = id => GROUPS.find(g=>g.ids.includes(id));
 const lessonFor = id => LESSONS.find(l=>l.id===id);
 const readingTime = l => Math.max(3,Math.ceil(l.body.replace(/<[^>]+>/g,' ').split(/\s+/).length/170));
 let storageAvailable = true;
-let state = {appearanceVersion:3,theme:'dark',font:'clear',mathFont:'roman',motion:true,fontSize:18,focus:false,scrollSpeed:360,swipeSpeed:120,saved:[],completed:[],notes:{},lastLesson:'hashing'};
+let state = {appearanceVersion:3,theme:'dark',font:'clear',mathFont:'roman',motion:true,fontSize:18,focus:false,scrollSpeed:300,swipeSpeed:120,saved:[],completed:[],notes:{},lastLesson:'hashing'};
 try{const saved=JSON.parse(localStorage.getItem('threadbook-v1')||'null');if(saved&&typeof saved==='object'){state={...state,...saved};if(saved.appearanceVersion!==3)state.theme='dark';}}catch{storageAvailable=false;}
 function cleanState(s){
  const valid=xs=>Array.isArray(xs)?[...new Set(xs.filter(id=>!!lessonFor(id)))]:[];
  const notes={};if(s.notes&&typeof s.notes==='object')for(const [k,v] of Object.entries(s.notes))if(lessonFor(k)&&typeof v==='string')notes[k]=v.slice(0,100000);
- return {appearanceVersion:3,theme:['light','dark','forest','amber','midnight'].includes(s.theme)?s.theme:'dark',font:['retro','square','clear','mono'].includes(s.font)?s.font:'clear',mathFont:['classic','normal','roman','italic','bold','sans','mono'].includes(s.mathFont)?s.mathFont:'roman',motion:typeof s.motion==='boolean'?s.motion:true,fontSize:Math.min(24,Math.max(16,Number(s.fontSize)||18)),focus:!!s.focus,scrollSpeed:Math.min(600,Math.max(20,Math.round((Number(s.scrollSpeed)||360)/10)*10)),swipeSpeed:Math.min(160,Math.max(60,Number(s.swipeSpeed)||100)),saved:valid(s.saved),completed:valid(s.completed),notes,lastLesson:lessonFor(s.lastLesson)?s.lastLesson:'hashing'};
+ return {appearanceVersion:3,theme:['light','dark','forest','amber','midnight'].includes(s.theme)?s.theme:'dark',font:['retro','square','clear','mono'].includes(s.font)?s.font:'clear',mathFont:['classic','normal','roman','italic','bold','sans','mono'].includes(s.mathFont)?s.mathFont:'roman',motion:typeof s.motion==='boolean'?s.motion:true,fontSize:Math.min(24,Math.max(16,Number(s.fontSize)||18)),focus:!!s.focus,scrollSpeed:Math.min(300,Math.max(20,Math.round((Number(s.scrollSpeed)||300)/10)*10)),swipeSpeed:Math.min(160,Math.max(60,Number(s.swipeSpeed)||100)),saved:valid(s.saved),completed:valid(s.completed),notes,lastLesson:lessonFor(s.lastLesson)?s.lastLesson:'hashing'};
 }
 state=cleanState(state);
 function persist(){try{localStorage.setItem('threadbook-v1',JSON.stringify(state));storageAvailable=true;}catch{storageAvailable=false;toast('Browser storage is unavailable. Export a backup to keep your changes.');}}
@@ -118,7 +118,7 @@ function makeReadingCarousel(body,lesson,index,done,saved){
  const setActive=(n,animate=true)=>{const next=Math.max(0,Math.min(cards.length-1,n));if(next!==active){cards[active].scrollTop=0;active=next;}placeCards(animate);progressBar.style.width=`${(active+1)/cards.length*100}%`;menuButton.dataset.position=`${active+1} / ${cards.length}`;};
  cards.forEach((card,i)=>{card.style.transform=`translate3d(0,${i*100}%,0)`;card.inert=i!==0;});progressBar.style.width=`${100/cards.length}%`;menuButton.dataset.position=`1 / ${cards.length}`;
  const stopScroll=()=>{cancelAnimationFrame(raf);raf=0;};
- const scrollFrame=()=>{if(!session?.scrolling)return;const now=performance.now(),dt=Math.min(45,now-lastFrame);lastFrame=now;cards[active].scrollTop+=holdDirection*(state.scrollSpeed||360)*dt/1000;raf=requestAnimationFrame(scrollFrame);};
+ const scrollFrame=()=>{if(!session?.scrolling)return;const now=performance.now(),dt=Math.min(45,now-lastFrame);lastFrame=now;cards[active].scrollTop+=holdDirection*(state.scrollSpeed||300)*dt/1000;raf=requestAnimationFrame(scrollFrame);};
  const beginScroll=direction=>{if(!session)return;session.scrolling=true;holdDirection=direction;lastFrame=performance.now();raf=requestAnimationFrame(scrollFrame);};
  const suppressTargetClick=target=>{suppressClick=true;suppressClickTarget=target;suppressClickUntil=performance.now()+450;clearTimeout(suppressTimer);suppressTimer=setTimeout(()=>{suppressClick=false;suppressClickTarget=null;},500);};
  const dragCards=dy=>{const height=track.clientHeight||window.innerHeight,direction=dy<0?1:-1,neighbor=active+direction;cards.forEach((card,i)=>{card.style.transitionDuration='0ms';card.inert=i!==active;const y=i===active?dy:i===neighbor?(i-active)*height+dy:(i-active)*height;card.style.transform=`translate3d(0,${y}px,0)`;});};

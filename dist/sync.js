@@ -15,7 +15,7 @@ window.ThreadbookSync=(()=>{
   let data;try{data=await response.json();}catch{throw Error('Sync is temporarily unavailable.');}
   if(!response.ok){const error=Error(data.error||'Sync is temporarily unavailable.');error.status=response.status;throw error;}return data;
  }
- function applyServer(data){if(!Number.isInteger(data.revision)||data.revision<revision)return;revision=data.revision;window.ThreadbookComfort.apply({...ownPrefs(data.preferences),...pending});}
+ function applyServer(data){if(!Number.isInteger(data.revision)||data.revision<revision)return;revision=data.revision;const serverPrefs=ownPrefs(data.preferences);if(Number.isFinite(serverPrefs.scrollSpeed)&&serverPrefs.scrollSpeed<300&&!Object.hasOwn(pending,'scrollSpeed')){pending.scrollSpeed=300;rememberPending();}window.ThreadbookComfort.apply({...serverPrefs,...pending});}
  function schedule(delay=300){clearTimeout(timer);timer=setTimeout(tick,delay);}
  async function tick(){
   if(!token||running||document.visibilityState==='hidden')return;running=true;const version=epoch;let retryDelay=300;
