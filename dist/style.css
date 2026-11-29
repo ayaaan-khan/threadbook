@@ -564,6 +564,7 @@ h1,h2,h3,h4{font-weight:500}
 #change-pin-form input{font-family:var(--font-tech);font-size:1rem;min-height:44px;border:1px solid var(--line);border-radius:5px;background:var(--bg);color:var(--text);padding:9px 12px}
 .pin-dialog{width:min(360px,calc(100vw - 32px));padding:24px 23px 19px;border:1px solid color-mix(in srgb,var(--signal) 34%,var(--line));background:radial-gradient(ellipse at 50% 0%,color-mix(in srgb,var(--signal) 13%,var(--surface)),var(--surface) 68%)}
 .pin-heading{margin:0 0 22px;text-align:center;font:600 .78rem var(--font-tech);letter-spacing:.32em;color:var(--signal)}
+.pin-heading:focus{outline:none}
 #pin-form{display:grid;justify-items:center;gap:15px}
 #sign-in-pin{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
 .pin-dots{display:flex;justify-content:center;gap:18px;padding:5px 0 10px}

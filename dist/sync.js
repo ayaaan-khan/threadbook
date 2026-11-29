@@ -6,7 +6,7 @@ window.ThreadbookSync=(()=>{
  const readStorage=key=>{try{return JSON.parse(localStorage.getItem(key)||'null');}catch{return null;}};
  const writeStorage=(key,value)=>{try{value===null?localStorage.removeItem(key):localStorage.setItem(key,JSON.stringify(value));}catch{}};
  const ownPrefs=value=>Object.fromEntries(Object.entries(value||{}).filter(([k])=>KEYS.includes(k)));
- function gate(locked){document.body.classList.toggle('site-locked',locked);const dialog=el('pin-dialog');if(locked){if(!dialog.open)dialog.showModal();}else if(dialog.open)dialog.close();}
+ function gate(locked){document.body.classList.toggle('site-locked',locked);const dialog=el('pin-dialog');if(locked){if(!dialog.open){dialog.showModal();el('pin-heading').focus({preventScroll:true});}}else if(dialog.open)dialog.close();}
  function status(message){if(el('sync-status'))el('sync-status').textContent=message;if(el('sync-sign-in'))el('sync-sign-in').hidden=!!token;if(el('sync-sign-out'))el('sync-sign-out').hidden=!token;if(el('change-pin-section'))el('change-pin-section').hidden=!token;}
  function rememberPending(){writeStorage(PENDING_KEY,pending);}
  function signOutLocal(message){epoch++;token='';revision=-1;writeStorage(SESSION_KEY,null);status(message||'Sign in with your PIN to sync your reading settings.');gate(true);}
@@ -29,7 +29,7 @@ window.ThreadbookSync=(()=>{
   finally{running=false;if(version===epoch&&token&&Object.keys(pending).length)schedule(retryDelay);}
  }
  function updatePinDots(){const value=el('sign-in-pin').value;el('pin-dots').setAttribute('aria-label',`PIN, ${value.length} of 4 digits entered`);el('pin-dots').querySelectorAll('span').forEach((dot,index)=>dot.classList.toggle('filled',index<value.length));}
- function openPin(){if(el('settings-dialog').open)el('settings-dialog').close();el('pin-error').textContent='';el('sign-in-pin').value='';updatePinDots();if(!el('pin-dialog').open)el('pin-dialog').showModal();}
+ function openPin(){if(el('settings-dialog').open)el('settings-dialog').close();el('pin-error').textContent='';el('sign-in-pin').value='';updatePinDots();if(!el('pin-dialog').open){el('pin-dialog').showModal();el('pin-heading').focus({preventScroll:true});}}
  async function login(event){
   event.preventDefault();const pin=el('sign-in-pin').value;if(!/^\d{4}$/.test(pin)){el('pin-error').textContent='Enter all four digits.';return;}
   const version=++epoch;el('pin-submit').disabled=true;el('pin-keypad').querySelectorAll('button').forEach(button=>button.disabled=true);el('pin-error').textContent='';
