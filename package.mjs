@@ -12,7 +12,8 @@ const css=styleSource.replace(/^@import[^;]+;\n/,'').replace(/url\((['"]?)(asset
 const content=fs.readFileSync('dist/content.js','utf8');
 html=html.replace('<link rel="icon" href="icon.svg" type="image/svg+xml">','').replace(/<link rel="stylesheet" href="style\.css(?:\?[^"]*)?">/,()=>`<style>${css}</style>`).replace(/<script src="[\w-]+\.js(?:\?[^"]*)?" defer><\/script>/g,'');
 const fontLicenses=fs.readdirSync('dist/assets/fonts').filter(name=>name.endsWith('-OFL.txt')).map(name=>name+'\n'+fs.readFileSync('dist/assets/fonts/'+name,'utf8')).join('\n\n');
-const safeLicenses=fontLicenses.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
+const katexLicense='KaTeX 0.16.22 MIT License\n'+fs.readFileSync('dist/assets/katex/LICENSE.txt','utf8');
+const safeLicenses=(fontLicenses+'\n\n'+katexLicense).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
 html=html.replace('</body>',()=>`<template id="font-licenses">${safeLicenses}</template><script>${runtime}</script></body>`);
 html=html.replace(/^[\t ]+$/gm,'');
 new vm.Script(html.slice(html.lastIndexOf('<script>')+8,html.lastIndexOf('</script>')),{filename:'portable-runtime.js'});
