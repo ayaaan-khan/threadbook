@@ -3411,6 +3411,7 @@ $$('dialog').forEach(d=>d.addEventListener('click',e=>{const r=d.getBoundingClie
 $('#search-open').onclick=openSearch;$('#mobile-search').onclick=openSearch;$('#search-input').addEventListener('input',e=>search(e.target.value));
 document.addEventListener('keydown',e=>{if(e.key==='/'&&!['INPUT','TEXTAREA','SELECT'].includes(document.activeElement.tagName)&&!$('dialog[open]')){e.preventDefault();openSearch();}if(e.key==='Escape')closeNavigation();});
 const openSettings=()=>{closeNavigation();applyPreferences();$('#settings-dialog').showModal();};
+$('.brand').addEventListener('click',e=>{e.preventDefault();closeNavigation();go('home');});
 $('#mobile-practice').onclick=()=>go('practice');$('#settings-open').onclick=openSettings;$('#mobile-settings').onclick=openSettings;$('#mobile-home').onclick=()=>go('home');$('#mobile-saved').onclick=()=>go('saved');$('#course-home').onclick=()=>go('home');$('#mobile-topics').onclick=()=>document.body.classList.contains('nav-open')?closeNavigation():openNavigation();$('#scrim').onclick=closeNavigation;
 $$('[data-theme-choice]').forEach(b=>b.onclick=()=>{changeComfort({theme:b.dataset.themeChoice});});
 $('#font-family-select').onchange=e=>changeComfort({font:e.target.value});$('#motion-toggle').onchange=e=>changeComfort({motion:e.target.checked});
