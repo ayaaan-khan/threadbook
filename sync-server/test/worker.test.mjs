@@ -29,8 +29,8 @@ test('strict fields and payload limits',async()=>{
 });
 test('reader speeds sync only inside their supported ranges',async()=>{
  const env=await fixture(),token=await signIn(env);
- assert.equal((await call(env,'/api/preferences','PATCH',{scrollSpeed:55,swipeSpeed:110},token)).status,200);
- assert.deepEqual((await call(env,'/api/preferences','GET',undefined,token)).data.preferences,{scrollSpeed:55,swipeSpeed:110});
+ assert.equal((await call(env,'/api/preferences','PATCH',{scrollSpeed:60,swipeSpeed:110},token)).status,200);
+ assert.deepEqual((await call(env,'/api/preferences','GET',undefined,token)).data.preferences,{scrollSpeed:60,swipeSpeed:110});
  assert.equal((await call(env,'/api/preferences','PATCH',{scrollSpeed:22},token)).status,400);
  assert.equal((await call(env,'/api/preferences','PATCH',{swipeSpeed:61},token)).status,400);
 });

@@ -606,10 +606,10 @@ body.reader-open .workspace{position:static;z-index:auto;margin:0}
 .reader-progress i{display:block;height:100%;width:0;background:var(--purple);transition:width .12s linear}
 .reader-menu-button{position:absolute;z-index:8;top:calc(12px + env(safe-area-inset-top));right:calc(15px + env(safe-area-inset-right));width:46px;height:46px;border:1px solid #ffffff28;border-radius:50%;background:#08090dcc;color:var(--text);font-size:1.2rem;letter-spacing:.08em;backdrop-filter:blur(12px);touch-action:manipulation}
 .reader-menu-button::after{content:attr(data-position);position:absolute;right:55px;top:14px;white-space:nowrap;color:var(--muted);font:500 .65rem var(--font-tech);letter-spacing:.06em}
-.reader-menu{position:absolute;z-index:7;top:calc(67px + env(safe-area-inset-top));right:calc(15px + env(safe-area-inset-right));width:min(310px,calc(100vw - 30px));padding:15px;border:1px solid var(--line);border-radius:13px;background:color-mix(in srgb,var(--surface) 94%,transparent);box-shadow:0 16px 55px #000b;backdrop-filter:blur(18px)}
+.reader-menu{position:absolute;z-index:7;top:calc(67px + env(safe-area-inset-top));right:calc(15px + env(safe-area-inset-right));width:min(248px,calc(100vw - 20px));max-height:calc(100dvh - 82px - env(safe-area-inset-top));overflow:auto;padding:8px;border:1px solid var(--line);border-radius:13px;background:color-mix(in srgb,var(--surface) 94%,transparent);box-shadow:0 16px 55px #000b;backdrop-filter:blur(18px)}
 .reader-menu-backdrop{position:absolute;inset:0;z-index:6;background:transparent;touch-action:manipulation}.reader-menu-backdrop[hidden]{display:none}
-.reader-menu[hidden]{display:none}.reader-menu-title{font:500 .95rem var(--font-heading);padding:5px 7px 13px;color:var(--text)}
-.reader-menu>button{display:block;width:100%;text-align:left;padding:12px 10px;border-top:1px solid var(--line);font-size:.86rem;color:var(--text);touch-action:manipulation}
+.reader-menu[hidden]{display:none}.reader-menu-title{font:500 .82rem var(--font-heading);padding:4px 7px 9px;color:var(--text)}
+.reader-menu>button{display:block;width:100%;text-align:left;padding:9px 8px;border-top:1px solid var(--line);font-size:.78rem;color:var(--text);touch-action:manipulation}
 .reader-menu>button:hover{background:var(--purple-light)}.reader-menu>small{display:block;padding:12px 8px 4px;color:var(--muted);line-height:1.7;font-size:.72rem}
 .reading-carousel{position:absolute;inset:0;height:auto;min-height:0;overflow:hidden;border-radius:0;scroll-snap-type:none;touch-action:none}
 .reading-slide{position:absolute;inset:0;width:100%;height:100%;min-height:0;overflow-y:auto;overscroll-behavior:contain;scroll-snap-align:none;padding:calc(70px + env(safe-area-inset-top)) max(24px,env(safe-area-inset-right)) calc(35px + env(safe-area-inset-bottom)) max(24px,env(safe-area-inset-left));border:0;border-radius:0;background:transparent;scrollbar-width:none;scroll-behavior:auto;will-change:transform;transition-property:transform;transition-timing-function:cubic-bezier(.22,.75,.2,1)}
@@ -647,3 +647,7 @@ body.site-locked dialog#pin-dialog{visibility:visible}
 
 .math-font-preview{margin:13px 0 20px;padding:13px 15px;border:1px solid var(--line);border-radius:8px;background:color-mix(in srgb,var(--surface) 75%,transparent)}
 .math-font-preview>.eyebrow{font-size:.6rem}.math-font-preview>.equation{margin:10px 0 0;padding:10px 8px;border:0;border-radius:0;background:transparent;box-shadow:none;text-align:center;font-size:1.15rem}.math-font-preview .katex-display{text-align:center}
+/* Compact controls leave the reading card in view. */
+.breadcrumb-home{position:relative;display:grid;place-items:center;flex:none;width:32px;height:34px;border-radius:8px;background:var(--purple);color:#fff;text-decoration:none;font:600 1.35rem/1 'Oxanium',sans-serif}
+.breadcrumb-home span{position:absolute;right:3px;bottom:0;color:#c2f0cc;font-size:1.1rem}
+@media(max-width:650px){.breadcrumb-home{width:28px;height:31px}.breadcrumb:before{display:none!important;content:none!important}.breadcrumb-label{display:none!important}.reader-menu{top:calc(61px + env(safe-area-inset-top));right:calc(11px + env(safe-area-inset-right));max-height:calc(100dvh - 72px - env(safe-area-inset-top))}}

@@ -25,12 +25,12 @@ const groupFor = id => GROUPS.find(g=>g.ids.includes(id));
 const lessonFor = id => LESSONS.find(l=>l.id===id);
 const readingTime = l => Math.max(3,Math.ceil(l.body.replace(/<[^>]+>/g,' ').split(/\s+/).length/170));
 let storageAvailable = true;
-let state = {appearanceVersion:3,theme:'dark',font:'clear',mathFont:'roman',motion:true,fontSize:18,focus:false,scrollSpeed:120,swipeSpeed:120,saved:[],completed:[],notes:{},lastLesson:'hashing'};
+let state = {appearanceVersion:3,theme:'dark',font:'clear',mathFont:'roman',motion:true,fontSize:18,focus:false,scrollSpeed:240,swipeSpeed:120,saved:[],completed:[],notes:{},lastLesson:'hashing'};
 try{const saved=JSON.parse(localStorage.getItem('threadbook-v1')||'null');if(saved&&typeof saved==='object'){state={...state,...saved};if(saved.appearanceVersion!==3)state.theme='dark';}}catch{storageAvailable=false;}
 function cleanState(s){
  const valid=xs=>Array.isArray(xs)?[...new Set(xs.filter(id=>!!lessonFor(id)))]:[];
  const notes={};if(s.notes&&typeof s.notes==='object')for(const [k,v] of Object.entries(s.notes))if(lessonFor(k)&&typeof v==='string')notes[k]=v.slice(0,100000);
- return {appearanceVersion:3,theme:['light','dark','forest','amber','midnight'].includes(s.theme)?s.theme:'dark',font:['retro','square','clear','mono'].includes(s.font)?s.font:'clear',mathFont:['classic','normal','roman','italic','bold','sans','mono'].includes(s.mathFont)?s.mathFont:'roman',motion:typeof s.motion==='boolean'?s.motion:true,fontSize:Math.min(24,Math.max(16,Number(s.fontSize)||18)),focus:!!s.focus,scrollSpeed:Math.min(120,Math.max(20,Math.round((Number(s.scrollSpeed)||120)/5)*5)),swipeSpeed:Math.min(160,Math.max(60,Number(s.swipeSpeed)||100)),saved:valid(s.saved),completed:valid(s.completed),notes,lastLesson:lessonFor(s.lastLesson)?s.lastLesson:'hashing'};
+ return {appearanceVersion:3,theme:['light','dark','forest','amber','midnight'].includes(s.theme)?s.theme:'dark',font:['retro','square','clear','mono'].includes(s.font)?s.font:'clear',mathFont:['classic','normal','roman','italic','bold','sans','mono'].includes(s.mathFont)?s.mathFont:'roman',motion:typeof s.motion==='boolean'?s.motion:true,fontSize:Math.min(24,Math.max(16,Number(s.fontSize)||18)),focus:!!s.focus,scrollSpeed:Math.min(300,Math.max(20,Math.round((Number(s.scrollSpeed)||240)/10)*10)),swipeSpeed:Math.min(160,Math.max(60,Number(s.swipeSpeed)||100)),saved:valid(s.saved),completed:valid(s.completed),notes,lastLesson:lessonFor(s.lastLesson)?s.lastLesson:'hashing'};
 }
 state=cleanState(state);
 function persist(){try{localStorage.setItem('threadbook-v1',JSON.stringify(state));storageAvailable=true;}catch{storageAvailable=false;toast('Browser storage is unavailable. Export a backup to keep your changes.');}}
@@ -103,7 +103,7 @@ function makeReadingCarousel(body,lesson,index,done,saved){
  const menuButton=document.createElement('button');menuButton.className='reader-menu-button';menuButton.type='button';menuButton.setAttribute('aria-label','Show reading controls');menuButton.setAttribute('aria-expanded','false');menuButton.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>';
  const backdrop=document.createElement('div');backdrop.className='reader-menu-backdrop';backdrop.hidden=true;backdrop.setAttribute('aria-hidden','true');
  const menu=document.createElement('nav');menu.className='reader-menu';menu.hidden=true;menu.setAttribute('aria-label','Reading controls');
- menu.innerHTML=`<div class="reader-menu-title">${escapeHTML(lesson.title)}</div><button type="button" data-reader-step="-1">Previous card</button><button type="button" data-reader-step="1">Next card</button><button type="button" id="reader-save" aria-pressed="${saved}">${saved?'Remove bookmark':'Save this lesson'}</button><button type="button" id="reader-complete" aria-pressed="${done}">${done?'Mark as still reading':'Mark lesson complete'}</button><button type="button" id="reader-settings">Comfort settings</button><button type="button" id="reader-home">Back to course</button><small>Swipe up or down anywhere on the card—text, maths, or open space. Hold text for one second to scroll. Quick double-press and hold scrolls up.</small>`;
+ menu.innerHTML=`<div class="reader-menu-title">${escapeHTML(lesson.title)}</div><button type="button" data-reader-step="-1">Previous card</button><button type="button" data-reader-step="1">Next card</button><button type="button" id="reader-save" aria-pressed="${saved}">${saved?'Remove bookmark':'Save this lesson'}</button><button type="button" id="reader-complete" aria-pressed="${done}">${done?'Mark as still reading':'Mark lesson complete'}</button><button type="button" id="reader-settings">Comfort settings</button><button type="button" id="reader-home">Back to course</button>`;
  const track=document.createElement('div');track.className='reading-carousel';track.setAttribute('aria-label','Swipe up or down between lesson cards');
  const cards=[];const addCard=(html,label)=>{const card=document.createElement('section');card.className='reading-slide';card.setAttribute('aria-label',label);card.innerHTML=`<div class="reader-card-wrap">${html}</div>`;track.append(card);cards.push(card);};
  addCard(`<div class="reader-kicker">INTRO TO SCALABLE SYSTEMS · ${escapeHTML(groupFor(lesson.id).name)}</div><h1>${escapeHTML(lesson.title)}</h1><p class="reader-lede">${escapeHTML(lesson.desc)}</p><p class="reader-instruction">Swipe up anywhere for the next card</p>`,`Lesson introduction`);
@@ -114,36 +114,38 @@ function makeReadingCarousel(body,lesson,index,done,saved){
  stage.append(progress,menuButton,backdrop,menu,track);article.replaceChildren(stage);document.body.classList.add('reader-open');
  typesetEquations(stage);
  let active=0,session=null,lastTap=0,raf=0,holdDirection=1,lastFrame=0,suppressClick=false,suppressClickTarget=null,suppressClickUntil=0,suppressTimer=0;const progressBar=progress.firstElementChild;
- const setActive=(n,animate=true)=>{const next=Math.max(0,Math.min(cards.length-1,n));if(next===active)return;active=next;const speed=state.swipeSpeed||100,duration=Math.max(110,Math.min(430,22000/speed));cards.forEach((card,i)=>{card.style.transitionDuration=animate?`${duration}ms`:'0ms';card.style.transform=`translate3d(0,${(i-active)*100}%,0)`;card.inert=i!==active;});progressBar.style.width=`${(active+1)/cards.length*100}%`;menuButton.dataset.position=`${active+1} / ${cards.length}`;};
+ const placeCards=(animate=true)=>{const speed=state.swipeSpeed||100,duration=Math.max(110,Math.min(430,22000/speed));cards.forEach((card,i)=>{card.style.transitionDuration=animate?`${duration}ms`:'0ms';card.style.transform=`translate3d(0,${(i-active)*100}%,0)`;card.inert=i!==active;});};
+ const setActive=(n,animate=true)=>{const next=Math.max(0,Math.min(cards.length-1,n));if(next!==active){cards[active].scrollTop=0;active=next;}placeCards(animate);progressBar.style.width=`${(active+1)/cards.length*100}%`;menuButton.dataset.position=`${active+1} / ${cards.length}`;};
  cards.forEach((card,i)=>{card.style.transform=`translate3d(0,${i*100}%,0)`;card.inert=i!==0;});progressBar.style.width=`${100/cards.length}%`;menuButton.dataset.position=`1 / ${cards.length}`;
  const stopScroll=()=>{cancelAnimationFrame(raf);raf=0;};
- const scrollFrame=()=>{if(!session?.scrolling)return;const now=performance.now(),dt=Math.min(45,now-lastFrame);lastFrame=now;cards[active].scrollTop+=holdDirection*(state.scrollSpeed||40)*dt/1000;raf=requestAnimationFrame(scrollFrame);};
+ const scrollFrame=()=>{if(!session?.scrolling)return;const now=performance.now(),dt=Math.min(45,now-lastFrame);lastFrame=now;cards[active].scrollTop+=holdDirection*(state.scrollSpeed||240)*dt/1000;raf=requestAnimationFrame(scrollFrame);};
  const beginScroll=direction=>{if(!session)return;session.scrolling=true;holdDirection=direction;lastFrame=performance.now();raf=requestAnimationFrame(scrollFrame);};
- const finishPointer=e=>{if(!session||e.pointerId!==session.id)return;clearTimeout(session.timer);if(session.scrolling)stopScroll();if(session.allowReverse&&!session.swiped&&!session.scrolling&&performance.now()-session.started<500)lastTap=performance.now();session=null;};
- const excludedGestureTarget=target=>target.closest('button:not(.term),a,input,textarea,select,summary');
+ const suppressTargetClick=target=>{suppressClick=true;suppressClickTarget=target;suppressClickUntil=performance.now()+450;clearTimeout(suppressTimer);suppressTimer=setTimeout(()=>{suppressClick=false;suppressClickTarget=null;},500);};
+ const dragCards=dy=>{const height=track.clientHeight||window.innerHeight,direction=dy<0?1:-1,neighbor=active+direction;cards.forEach((card,i)=>{card.style.transitionDuration='0ms';card.inert=i!==active;const y=i===active?dy:i===neighbor?(i-active)*height+dy:(i-active)*height;card.style.transform=`translate3d(0,${y}px,0)`;});};
  const startGesture=(id,x,y,target,canCapture=false)=>{
   if(target.closest('input,textarea,select,[contenteditable=true]'))return;
-  const now=performance.now(),allowReverse=!target.closest('button,a,summary');session={id,x,y,target,allowReverse,started:now,swiped:false,scrolling:false,timer:0};
+  const now=performance.now(),allowReverse=!target.closest('button,a,summary');session={id,x,y,target,allowReverse,started:now,lastY:y,lastTime:now,deltaY:0,velocity:0,moved:false,dragging:false,scrolling:false,timer:0};
   if(canCapture)try{track.setPointerCapture(id);}catch{}
-  if(allowReverse&&lastTap>0&&now-lastTap<500){lastTap=0;beginScroll(-1);}else{lastTap=0;session.timer=setTimeout(()=>{if(session&&!session.swiped)beginScroll(1);},1000);}
+  if(allowReverse&&lastTap>0&&now-lastTap<500){lastTap=0;beginScroll(-1);}else{lastTap=0;session.timer=setTimeout(()=>{if(session&&!session.moved)beginScroll(1);},500);}
  };
  const moveGesture=(id,x,y,event)=>{
-  if(!session||session.id!==id||session.swiped)return;
-  const dx=x-session.x,dy=y-session.y,distance=Math.hypot(dx,dy);
+  if(!session||session.id!==id)return;
+  const now=performance.now(),dx=x-session.x,dy=y-session.y;
   if(session.scrolling){event.preventDefault();return;}
-  if(distance>16)clearTimeout(session.timer);
-  const threshold=Math.max(24,32*100/(state.swipeSpeed||120));
-  if(Math.abs(dy)>threshold&&Math.abs(dy)>Math.abs(dx)*1.15){session.swiped=true;clearTimeout(session.timer);lastTap=0;suppressClick=true;suppressClickTarget=session.target;suppressClickUntil=performance.now()+450;clearTimeout(suppressTimer);suppressTimer=setTimeout(()=>{suppressClick=false;suppressClickTarget=null;},250);setActive(active+(dy<0?1:-1));event.preventDefault();}
+  if(Math.hypot(dx,dy)>12){session.moved=true;clearTimeout(session.timer);}
+  const dt=now-session.lastTime;if(dt>0&&dt<140)session.velocity=(y-session.lastY)/dt;session.lastY=y;session.lastTime=now;session.deltaY=dy;
+  if(session.moved&&Math.abs(dy)>Math.abs(dx)*.85){session.dragging=true;dragCards(dy);event.preventDefault();}
  };
- const endGesture=id=>{if(!session||session.id!==id)return;clearTimeout(session.timer);if(session.scrolling)stopScroll();if(!session.swiped&&!session.scrolling&&performance.now()-session.started<500)lastTap=performance.now();session=null;};
+ const endGesture=(id,y)=>{if(!session||session.id!==id)return;clearTimeout(session.timer);const done=session,now=performance.now();if(Number.isFinite(y)){const dt=now-done.lastTime;if(Math.abs(y-done.lastY)>1&&dt>0&&dt<140)done.velocity=(y-done.lastY)/dt;done.deltaY=y-done.y;}if(done.scrolling)stopScroll();if(done.dragging){const height=track.clientHeight||window.innerHeight,delta=done.deltaY,velocity=now-done.lastTime<120?done.velocity:0,commit=Math.abs(delta)>=Math.max(56,height*.18)||(Math.abs(delta)>32&&Math.sign(velocity)===Math.sign(delta)&&Math.abs(velocity)>.65);if(done.moved)suppressTargetClick(done.target);setActive(active+(commit?(delta<0?1:-1):0));lastTap=0;}else if(done.moved){suppressTargetClick(done.target);setActive(active);}else if(!done.scrolling&&done.allowReverse&&now-done.started<500)lastTap=now;session=null;};
+ const cancelGesture=id=>{if(!session||session.id!==id)return;clearTimeout(session.timer);if(session.scrolling)stopScroll();if(session.dragging)setActive(active);session=null;};
  const hasTouchEvents=('ontouchstart'in window)||navigator.maxTouchPoints>0;
  track.addEventListener('pointerdown',e=>{if(e.pointerType==='mouse'||!e.isPrimary||(hasTouchEvents&&e.pointerType==='touch'))return;startGesture(e.pointerId,e.clientX,e.clientY,e.target,true);},{passive:true});
  track.addEventListener('pointermove',e=>moveGesture(e.pointerId,e.clientX,e.clientY,e),{passive:false});
- stage.addEventListener('pointerup',e=>endGesture(e.pointerId));stage.addEventListener('pointercancel',e=>endGesture(e.pointerId));stage.addEventListener('lostpointercapture',e=>endGesture(e.pointerId));
+ stage.addEventListener('pointerup',e=>endGesture(e.pointerId,e.clientY));stage.addEventListener('pointercancel',e=>cancelGesture(e.pointerId));stage.addEventListener('lostpointercapture',e=>cancelGesture(e.pointerId));
  track.addEventListener('touchstart',e=>{if(e.touches.length!==1)return;const t=e.changedTouches[0]||e.touches[0];startGesture(t.identifier,t.clientX,t.clientY,e.target);},{passive:true});
  track.addEventListener('touchmove',e=>{if(!session)return;const t=[...e.changedTouches].find(x=>x.identifier===session.id)||[...e.touches].find(x=>x.identifier===session.id);if(!t)return;e.preventDefault();moveGesture(t.identifier,t.clientX,t.clientY,e);},{passive:false});
- track.addEventListener('touchend',e=>{const t=[...e.changedTouches].find(x=>x.identifier===session?.id);if(t)endGesture(t.identifier);},{passive:true});
- track.addEventListener('touchcancel',e=>{const t=[...e.changedTouches].find(x=>x.identifier===session?.id);if(t){clearTimeout(session.timer);stopScroll();session=null;}},{passive:true});
+ track.addEventListener('touchend',e=>{const t=[...e.changedTouches].find(x=>x.identifier===session?.id);if(t)endGesture(t.identifier,t.clientY);},{passive:true});
+ track.addEventListener('touchcancel',e=>{const t=[...e.changedTouches].find(x=>x.identifier===session?.id);if(t)cancelGesture(t.identifier);},{passive:true});
  stage.addEventListener('click',e=>{const target=e.target;const same=suppressClickTarget&&(target===suppressClickTarget||target.contains?.(suppressClickTarget)||suppressClickTarget.contains?.(target));if(suppressClick&&same&&performance.now()<=suppressClickUntil){e.preventDefault();e.stopPropagation();}suppressClick=false;suppressClickTarget=null;clearTimeout(suppressTimer);},true);
  track.addEventListener('wheel',e=>{const card=cards[active],delta=e.deltaY;if(delta>0&&card.scrollTop+card.clientHeight<card.scrollHeight-2)card.scrollTop+=delta;else if(delta<0&&card.scrollTop>0)card.scrollTop+=delta;else if(Math.abs(delta)>35)setActive(active+(delta>0?1:-1));e.preventDefault();},{passive:false});
  const setMenuOpen=open=>{menu.hidden=!open;backdrop.hidden=!open;menuButton.setAttribute('aria-expanded',String(open));};
