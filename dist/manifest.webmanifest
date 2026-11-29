@@ -1,0 +1,32 @@
+{
+  "id": "./",
+  "name": "Threadbook \u00b7 Study room",
+  "short_name": "Threadbook",
+  "description": "Your personal DS221 study room",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#020306",
+  "theme_color": "#08090c",
+  "icons": [
+    {
+      "src": "assets/icons/threadbook-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "assets/icons/threadbook-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "assets/icons/threadbook-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

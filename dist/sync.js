@@ -33,7 +33,7 @@ window.ThreadbookSync=(()=>{
   event.preventDefault();const pin=el('sign-in-pin').value;if(!/^\d{4,8}$/.test(pin)){el('pin-error').textContent='Enter your 4 to 8 digit PIN.';return;}
   const version=++epoch;el('pin-submit').disabled=true;el('pin-error').textContent='';
   try{
-   const data=await request('/api/login','POST',{pin},'');if(version!==epoch)return;token=data.token;revision=-1;writeStorage(SESSION_KEY,{token,expiresAt:data.expiresAt});gate(false);
+  const data=await request('/api/login','POST',{pin},'');if(version!==epoch)return;token=data.token;revision=-1;gate(false);
    for(const [key,value] of Object.entries(window.ThreadbookComfort.read()))if(!Object.hasOwn(data.preferences||{},key)&&!Object.hasOwn(pending,key))pending[key]=value;rememberPending();
    applyServer(data);el('sign-in-pin').value='';gate(false);status('Signed in. Syncing your comfort settings…');schedule();
   }catch(error){if(version===epoch)el('pin-error').textContent=error.message||'Could not sign in. Please retry.';}
@@ -42,7 +42,7 @@ window.ThreadbookSync=(()=>{
  async function logout(){const previous=token;signOutLocal();if(previous)try{await request('/api/logout','POST',{},previous);}catch{}}
  async function changePin(event){event.preventDefault();const currentPin=el('current-pin').value,newPin=el('new-pin').value;el('change-pin-status').textContent='Updating…';try{await request('/api/change-pin','POST',{currentPin,newPin});el('current-pin').value='';el('new-pin').value='';el('change-pin-status').textContent='PIN updated. Other devices will need the new PIN.';}catch(error){el('change-pin-status').textContent=error.message;}}
  function init(){
-  if(initialized)return;initialized=true;pending=ownPrefs(readStorage(PENDING_KEY));const session=readStorage(SESSION_KEY);if(session?.expiresAt>Date.now()&&/^[a-f0-9]{64}$/.test(session.token||''))token=session.token;
+  if(initialized)return;initialized=true;pending=ownPrefs(readStorage(PENDING_KEY));writeStorage(SESSION_KEY,null);token='';
   el('sync-sign-in').onclick=openPin;el('sync-sign-out').onclick=logout;el('pin-form').onsubmit=login;el('pin-dialog').addEventListener('cancel',e=>e.preventDefault());el('pin-form').addEventListener('input',e=>{if(e.target.id==='sign-in-pin')e.target.value=e.target.value.replace(/\D/g,'').slice(0,8);});for(const id of ['current-pin','new-pin'])el(id).addEventListener('input',e=>e.target.value=e.target.value.replace(/\D/g,'').slice(0,8));el('change-pin-form').onsubmit=changePin;
   status(token?'Checking your saved comfort settings…':'Enter your PIN to open Threadbook.');gate(true);
   if(API.startsWith('__')){status('Cloud sign-in is unavailable. Enter Threadbook after the sync API is connected.');gate(true);return;}
