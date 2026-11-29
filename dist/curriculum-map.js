@@ -5,11 +5,7 @@ const COURSE_SECTIONS = [
   {name:'Arrays, Stacks, Queues and Trees',icon:'tree',ids:['arrays','stacks-queues','trees']},
   {name:'Search Trees',icon:'tree',ids:['search-trees']},
   {name:'Hash Tables',icon:'hash',ids:['hashing','chaining','load','linear','probing','deletion','routing','consistent']},
-  {name:'Graphs',icon:'tree',ids:['graphs','traversals']},
-  {name:'Single-source Shortest Paths',icon:'tree',ids:['shortest-paths','negative-paths']},
-  {name:'Algorithmic Strategies',icon:'bulb',ids:['strategies','dynamic-programming']},
   {name:'Prompt Engineering with Copilot',icon:'notes',ids:['copilot']},
-  {name:'Apache Spark',icon:'server',ids:['spark']}
  ]},
  {name:'Parallel Computing',short:'Parallel Computing',modules:[
   {name:'Parallel Architectures',icon:'server',ids:['parallel-architecture']},
@@ -18,14 +14,14 @@ const COURSE_SECTIONS = [
   {name:'OpenMP',icon:'cpu',ids:['openmp','openmp-memory']},
   {name:'MPI',icon:'server',ids:['mpi','messages','collectives','mpi-tools','mpi-patterns','mpi-sum']},
   {name:'CUDA',icon:'cpu',ids:['cuda','cuda-memory']},
-  {name:'Parallel Sorting and Searching',icon:'tree',ids:['parallel-sort','parallel-search']},
-  {name:'Parallel Gaussian Elimination',icon:'hash',ids:['gaussian']},
+  {name:'Parallel Quicksort',icon:'tree',ids:['parallel-sort']},
   {name:'PRAM',icon:'cpu',ids:['pram']},
   {name:'Prefix Computations',icon:'notes',ids:['prefix']}
  ]}
 ];
 const GROUPS=COURSE_SECTIONS.flatMap(section=>section.modules.map(module=>({...module,section:section.name})));
 const courseOrder=GROUPS.flatMap(g=>g.ids);
+const finalLessonIds=new Set(courseOrder);
 LESSONS.sort((a,b)=>courseOrder.indexOf(a.id)-courseOrder.indexOf(b.id));
 const COURSE_REFERENCE={title:'IISc · DS221 course page and syllabus',url:'https://cds.iisc.ac.in/courses/ds221/'};
 
@@ -203,6 +199,8 @@ const COURSE_DOCUMENTS=[
   "requiresSignIn": false
  }
 ];
+for(const doc of COURSE_DOCUMENTS)doc.ids=doc.ids.filter(id=>finalLessonIds.has(id));
+for(let i=COURSE_DOCUMENTS.length-1;i>=0;i--)if(!COURSE_DOCUMENTS[i].ids.length)COURSE_DOCUMENTS.splice(i,1);
 for(const lesson of LESSONS){
  if(!lesson.sources.some(s=>s.url===COURSE_REFERENCE.url))lesson.sources.push(COURSE_REFERENCE);
  for(const doc of COURSE_DOCUMENTS.filter(d=>d.ids.includes(lesson.id))){

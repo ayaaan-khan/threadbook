@@ -8,8 +8,9 @@ const modelCode=scripts.map((name,i)=>['app.js','exam-ui.js','sync.js'].includes
 const data=vm.runInNewContext(modelCode+';({LESSONS,GLOSSARY,EXAM_PROBLEMS,COURSE_SECTIONS,GROUPS,COURSE_DOCUMENTS});');
 const ids=new Set(data.LESSONS.map(l=>l.id));
 assert.equal(ids.size,data.LESSONS.length,'Unique lesson IDs');
-assert.equal(ids.size,44,'Complete current syllabus: 44 lessons');
-assert.equal(data.EXAM_PROBLEMS.length,115,'Complete worked-problem set');
+assert.equal(ids.size,35,'Complete final-exam study scope: 35 lessons');
+assert.equal(data.EXAM_PROBLEMS.length,97,'Complete in-scope worked-problem set');
+for(const id of ['graphs','traversals','shortest-paths','negative-paths','strategies','dynamic-programming','spark','parallel-search','gaussian'])assert(!ids.has(id),'Excluded from final study view: '+id);
 assert.equal(data.COURSE_SECTIONS.length,2);
 const mapped=data.GROUPS.flatMap(g=>g.ids);
 assert.equal(new Set(mapped).size,mapped.length,'Each lesson has one canonical place');
@@ -36,12 +37,13 @@ for(const p of data.EXAM_PROBLEMS){
  for(const part of p.parts){assert(Number.isInteger(part.marks)&&part.marks>0);assert(part.ask.length>10&&part.solution.length>100,'Full part solution: '+p.id);checkTerms(part.solution,p.id);parts++;}
  for(const r of p.refs)assert(r.url.startsWith('https://'),'HTTPS question reference: '+p.id);
 }
-assert.equal(figures,17);
+assert.equal(figures,16);
 for(const m of html.matchAll(/(?:src|href)="([\w-]+\.(?:js|css|svg))(?:\?[^\"]*)?"/g))assert(fs.existsSync('dist/'+m[1]),'Asset exists: '+m[1]);
 const staticUI=html+allCode.join('\n');
 for(const code of allCode)for(const m of code.matchAll(/\$\('#([\w-]+)'\)/g))assert(staticUI.includes(`id="${m[1]}"`),'DOM target exists: '+m[1]);
-assert.equal(data.COURSE_DOCUMENTS.length,18);
-assert.equal(data.COURSE_DOCUMENTS.filter(d=>d.requiresSignIn).length,8);
+assert.equal(data.COURSE_DOCUMENTS.length,14);
+assert.equal(data.COURSE_DOCUMENTS.filter(d=>d.requiresSignIn).length,5);
+for(const doc of data.COURSE_DOCUMENTS)assert(doc.ids.length&&doc.ids.every(id=>ids.has(id)),'Final-scope course reference: '+doc.title);
 for(let n=0;n<=100;n++)for(let ranks=1;ranks<=16;ranks++){
  const counts=Array.from({length:ranks},(_,r)=>Math.floor(n/ranks)+(r<n%ranks?1:0));
  assert.equal(counts.reduce((a,b)=>a+b,0),n);
@@ -57,4 +59,4 @@ assert.equal(empty/total,729/4096);assert.equal(two/total,1215/4096);
 assert.equal((1e16+-1e16)+1,1);assert.equal(1e16+(-1e16+1),0);
 const words=data.LESSONS.reduce((n,l)=>n+l.body.replace(/<[^>]+>/g,' ').split(/\s+/).length,0);
 console.log(`Passed: ${ids.size} lessons, ${questionIds.size} solved problems, ${parts} solved parts, ${Object.keys(data.GLOSSARY).length} definitions, ${terms} term references, ${figures} interactive figures.`);
-console.log(`Course hierarchy, 18 lecture links, assets, DOM references, question metadata and numerical models pass. Approximately ${words.toLocaleString()} words of lesson content, plus worked exam solutions.`);
+console.log(`Final-exam hierarchy, 14 lecture links, excluded-topic filtering, assets, DOM references, question metadata and numerical models pass. Approximately ${words.toLocaleString()} words of lesson content, plus worked exam solutions.`);

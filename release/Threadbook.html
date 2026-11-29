@@ -3245,11 +3245,7 @@ const COURSE_SECTIONS = [
   {name:'Arrays, Stacks, Queues and Trees',icon:'tree',ids:['arrays','stacks-queues','trees']},
   {name:'Search Trees',icon:'tree',ids:['search-trees']},
   {name:'Hash Tables',icon:'hash',ids:['hashing','chaining','load','linear','probing','deletion','routing','consistent']},
-  {name:'Graphs',icon:'tree',ids:['graphs','traversals']},
-  {name:'Single-source Shortest Paths',icon:'tree',ids:['shortest-paths','negative-paths']},
-  {name:'Algorithmic Strategies',icon:'bulb',ids:['strategies','dynamic-programming']},
   {name:'Prompt Engineering with Copilot',icon:'notes',ids:['copilot']},
-  {name:'Apache Spark',icon:'server',ids:['spark']}
  ]},
  {name:'Parallel Computing',short:'Parallel Computing',modules:[
   {name:'Parallel Architectures',icon:'server',ids:['parallel-architecture']},
@@ -3258,14 +3254,14 @@ const COURSE_SECTIONS = [
   {name:'OpenMP',icon:'cpu',ids:['openmp','openmp-memory']},
   {name:'MPI',icon:'server',ids:['mpi','messages','collectives','mpi-tools','mpi-patterns','mpi-sum']},
   {name:'CUDA',icon:'cpu',ids:['cuda','cuda-memory']},
-  {name:'Parallel Sorting and Searching',icon:'tree',ids:['parallel-sort','parallel-search']},
-  {name:'Parallel Gaussian Elimination',icon:'hash',ids:['gaussian']},
+  {name:'Parallel Quicksort',icon:'tree',ids:['parallel-sort']},
   {name:'PRAM',icon:'cpu',ids:['pram']},
   {name:'Prefix Computations',icon:'notes',ids:['prefix']}
  ]}
 ];
 const GROUPS=COURSE_SECTIONS.flatMap(section=>section.modules.map(module=>({...module,section:section.name})));
 const courseOrder=GROUPS.flatMap(g=>g.ids);
+const finalLessonIds=new Set(courseOrder);
 LESSONS.sort((a,b)=>courseOrder.indexOf(a.id)-courseOrder.indexOf(b.id));
 const COURSE_REFERENCE={title:'IISc · DS221 course page and syllabus',url:'https://cds.iisc.ac.in/courses/ds221/'};
 
@@ -3443,6 +3439,8 @@ const COURSE_DOCUMENTS=[
   "requiresSignIn": false
  }
 ];
+for(const doc of COURSE_DOCUMENTS)doc.ids=doc.ids.filter(id=>finalLessonIds.has(id));
+for(let i=COURSE_DOCUMENTS.length-1;i>=0;i--)if(!COURSE_DOCUMENTS[i].ids.length)COURSE_DOCUMENTS.splice(i,1);
 for(const lesson of LESSONS){
  if(!lesson.sources.some(s=>s.url===COURSE_REFERENCE.url))lesson.sources.push(COURSE_REFERENCE);
  for(const doc of COURSE_DOCUMENTS.filter(d=>d.ids.includes(lesson.id))){
@@ -3477,6 +3475,15 @@ function mountSyllabusVisualization(el){
   q('.step').onclick=()=>{let u=-1;for(let i=0;i<5;i++)if(!settled.has(i)&&(u===-1||dist[i]<dist[u]))u=i;if(u<0||!Number.isFinite(dist[u]))return;settled.add(u);round++;const weighted=q('select').value==='weighted';const updates=[];for(const [a,b,w] of edges)if(a===u&&!settled.has(b)){const candidate=dist[u]+(weighted?w:1);if(candidate<dist[b]){dist[b]=candidate;parents[b]=u;updates.push(`${names[b]} = ${candidate}`);}}draw();q('.viz-result').textContent=`Step ${round}: settle ${names[u]} at distance ${dist[u]}. ${updates.length?'Improve '+updates.join(', ')+'.':'No tentative distance improves.'} ${settled.size===5?(weighted?'Minimum-weight route to E is A–C–B–D–E, total 7.':'A–C–E uses 2 edges, but its original weight is 10. Fewest edges is not least weight.'):''}`;};q('select').onchange=reset;q('.reset').onclick=reset;reset();
  }
 }
+
+// Keep the live study view scoped to the portions identified for the final.
+// Load after all lesson, problem, glossary, and visualization files.
+const FINAL_LESSON_IDS=new Set(COURSE_SECTIONS.flatMap(section=>section.modules.flatMap(module=>module.ids)));
+for(let i=LESSONS.length-1;i>=0;i--)if(!FINAL_LESSON_IDS.has(LESSONS[i].id))LESSONS.splice(i,1);
+for(let i=EXAM_PROBLEMS.length-1;i>=0;i--)if(!FINAL_LESSON_IDS.has(EXAM_PROBLEMS[i].lesson))EXAM_PROBLEMS.splice(i,1);
+for(const [key,definition] of Object.entries(GLOSSARY))if(!FINAL_LESSON_IDS.has(definition[2]))delete GLOSSARY[key];
+for(const doc of COURSE_DOCUMENTS)doc.ids=doc.ids.filter(id=>FINAL_LESSON_IDS.has(id));
+for(let i=COURSE_DOCUMENTS.length-1;i>=0;i--)if(!COURSE_DOCUMENTS[i].ids.length)COURSE_DOCUMENTS.splice(i,1);
 
 function problemMarks(problem){return problem.parts.reduce((n,p)=>n+p.marks,0);}
 function problemsForLesson(id){return EXAM_PROBLEMS.filter(p=>p.lesson===id);}
@@ -3621,7 +3628,7 @@ function closeNavigation(){document.body.classList.remove('nav-open');$('#scrim'
 function openNavigation(){document.body.classList.add('nav-open');$('#sidebar').inert=false;$('#scrim').hidden=false;$('#mobile-topics').setAttribute('aria-expanded','true');$('.tree-toggle').focus();}
 function go(route){const target='#'+route;if(location.hash===target)renderRoute();else location.hash=target;}
 function renderHome(){
- $('#main').innerHTML=`<header class="course-index-header"><span class="eyebrow">DS221 · COURSEWORK</span><h1>Intro to Scalable Systems</h1><div class="course-index-meta"><span>${COURSE_SECTIONS.length} sections</span><span>${LESSONS.length} lessons</span><span>${EXAM_PROBLEMS.length} solved problems</span></div></header><div class="course-index-toolbar"><span>Choose a topic to open its lessons.</span><button class="text-button" data-view="practice">Browse solved problems</button></div><div class="course-index">${COURSE_SECTIONS.map(section=>`<details class="course-topic-list"><summary><span>${section.short}</span><small>${section.modules.length} topics</small><span class="chevron">${icon('chevron')}</span></summary><div class="course-module-list">${section.modules.map(g=>`<details class="course-module"><summary><span class="topic-list-icon">${icon(g.icon)}</span><span>${g.name}</span><small>${g.ids.length} ${g.ids.length===1?'lesson':'lessons'}</small><span class="chevron">${icon('chevron')}</span></summary><div class="course-lesson-list">${g.ids.map(id=>{const l=lessonFor(id);return `<div class="course-lesson-row"><button class="course-lesson-link" data-lesson="${id}"><span class="lesson-row-title">${l.short}${state.completed.includes(id)?icon('check'):''}</span><span class="lesson-row-desc">${l.desc}</span></button><div class="lesson-row-meta"><span>${readingTime(l)} min</span><button data-practice-lesson="${id}">${problemsForLesson(id).length} problems</button></div></div>`;}).join('')}</div></details>`).join('')}</div></details>`).join('')}</div><details class="course-reference-panel"><summary>Course references & assessment notes</summary><p>Based on the topics listed for <a href="${COURSE_REFERENCE.url}" target="_blank" rel="noopener noreferrer">IISc DS221</a>. Public parallel-computing decks are linked in the relevant lessons. Current algorithms decks require IISc Microsoft sign-in, so those lessons use the course outline and accessible primary references.</p><p>The course page lists 30 points of algorithms/data structures assessments (15 for a programming assignment and 15 for a quiz). Threadbook provides original revision questions; it does not reproduce unavailable official assignments.</p><div class="course-document-links">${COURSE_DOCUMENTS.map(d=>`<a href="${d.url}" target="_blank" rel="noopener noreferrer">${d.title}<span>${d.requiresSignIn?'IISc sign-in':'Public PDF'}</span></a>`).join('')}</div><p>Book reading listed for PRAM: <em>Parallel Computing: Theory and Practice</em>, Michael J. Quinn, pages 25–32, 40–42, and 256. That book excerpt has not been provided here.</p></details>`;
+ $('#main').innerHTML=`<header class="course-index-header"><span class="eyebrow">DS221 · FINAL EXAM</span><h1>Included syllabus</h1><div class="course-index-meta"><span>${COURSE_SECTIONS.length} sections</span><span>${LESSONS.length} lessons</span><span>${EXAM_PROBLEMS.length} solved problems</span></div></header><div class="course-index-toolbar"><span>Choose an included topic to start studying.</span><button class="text-button" data-view="practice">Browse solved problems</button></div><div class="course-index">${COURSE_SECTIONS.map(section=>`<details class="course-topic-list"><summary><span>${section.short}</span><small>${section.modules.length} topics</small><span class="chevron">${icon('chevron')}</span></summary><div class="course-module-list">${section.modules.map(g=>`<details class="course-module"><summary><span class="topic-list-icon">${icon(g.icon)}</span><span>${g.name}</span><small>${g.ids.length} ${g.ids.length===1?'lesson':'lessons'}</small><span class="chevron">${icon('chevron')}</span></summary><div class="course-lesson-list">${g.ids.map(id=>{const l=lessonFor(id);return `<div class="course-lesson-row"><button class="course-lesson-link" data-lesson="${id}"><span class="lesson-row-title">${l.short}${state.completed.includes(id)?icon('check'):''}</span><span class="lesson-row-desc">${l.desc}</span></button><div class="lesson-row-meta"><span>${readingTime(l)} min</span><button data-practice-lesson="${id}">${problemsForLesson(id).length} problems</button></div></div>`;}).join('')}</div></details>`).join('')}</div></details>`).join('')}</div><details class="course-reference-panel"><summary>Final exam scope & references</summary><p>This study index follows the final-exam portions provided for DS221. It keeps the included DSA topics and programming-assignment concepts, alongside the specified parallel-computing material and sample-paper coverage. See the <a href="${COURSE_REFERENCE.url}" target="_blank" rel="noopener noreferrer">IISc DS221 course page</a> for the full course outline.</p><div class="course-document-links">${COURSE_DOCUMENTS.map(d=>`<a href="${d.url}" target="_blank" rel="noopener noreferrer">${d.title}<span>${d.requiresSignIn?'IISc sign-in':'Public PDF'}</span></a>`).join('')}</div><p>Book reading listed for PRAM: <em>Parallel Computing: Theory and Practice</em>, Michael J. Quinn, pages 25–32, 40–42, and 256. That book excerpt has not been provided here.</p></details>`;
 }
 
 function equationTex(source){
