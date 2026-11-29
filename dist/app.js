@@ -120,10 +120,11 @@ function makeReadingCarousel(body,lesson,index,done,saved){
  const scrollFrame=()=>{if(!session?.scrolling)return;const now=performance.now(),dt=Math.min(45,now-lastFrame);lastFrame=now;cards[active].scrollTop+=holdDirection*(state.scrollSpeed||300)*dt/1000;raf=requestAnimationFrame(scrollFrame);};
  const beginScroll=direction=>{if(!session)return;session.scrolling=true;holdDirection=direction;lastFrame=performance.now();raf=requestAnimationFrame(scrollFrame);};
  const suppressTargetClick=target=>{suppressClick=true;suppressClickTarget=target;suppressClickUntil=performance.now()+450;clearTimeout(suppressTimer);suppressTimer=setTimeout(()=>{suppressClick=false;suppressClickTarget=null;},500);};
+ const horizontalScroller=target=>{for(let node=target?.nodeType===1?target:target?.parentElement;node&&node!==track;node=node.parentElement){const overflow=getComputedStyle(node).overflowX;if((overflow==='auto'||overflow==='scroll')&&node.scrollWidth>node.clientWidth+2)return node;}return null;};
  const dragCards=dy=>{const height=track.clientHeight||window.innerHeight,direction=dy<0?1:-1,neighbor=active+direction;cards.forEach((card,i)=>{card.style.transitionDuration='0ms';card.inert=i!==active;const y=i===active?dy:i===neighbor?(i-active)*height+dy:(i-active)*height;card.style.transform=`translate3d(0,${y}px,0)`;});};
  const startGesture=(id,x,y,target,canCapture=false)=>{
   if(target.closest('input,textarea,select,[contenteditable=true]'))return;
-  const now=performance.now(),allowReverse=!target.closest('button,a,summary');session={id,x,y,target,allowReverse,started:now,lastY:y,lastTime:now,deltaY:0,velocity:0,moved:false,dragging:false,scrolling:false,timer:0};
+  const now=performance.now(),allowReverse=!target.closest('button,a,summary'),horizontalTarget=horizontalScroller(target);session={id,x,y,target,allowReverse,horizontalTarget,horizontalStart:horizontalTarget?.scrollLeft||0,started:now,lastY:y,lastTime:now,deltaY:0,velocity:0,moved:false,dragging:false,scrolling:false,horizontalScrolling:false,timer:0};
   if(canCapture)try{track.setPointerCapture(id);}catch{}
   if(allowReverse&&lastTap>0&&now-lastTap<500){lastTap=0;beginScroll(-1);}else{lastTap=0;session.timer=setTimeout(()=>{if(session&&!session.moved)beginScroll(1);},500);}
  };
@@ -132,6 +133,8 @@ function makeReadingCarousel(body,lesson,index,done,saved){
   const now=performance.now(),dx=x-session.x,dy=y-session.y;
   if(session.scrolling){event.preventDefault();return;}
   if(Math.hypot(dx,dy)>12){session.moved=true;clearTimeout(session.timer);}
+  if(session.horizontalScrolling){session.horizontalTarget.scrollLeft=session.horizontalStart-dx;event.preventDefault();return;}
+  if(session.horizontalTarget&&Math.abs(dx)>Math.abs(dy)*1.15&&Math.abs(dx)>12){session.horizontalScrolling=true;session.horizontalTarget.scrollLeft=session.horizontalStart-dx;event.preventDefault();return;}
   const dt=now-session.lastTime;if(dt>0&&dt<140)session.velocity=(y-session.lastY)/dt;session.lastY=y;session.lastTime=now;session.deltaY=dy;
   if(session.moved&&Math.abs(dy)>Math.abs(dx)*.85){session.dragging=true;dragCards(dy);event.preventDefault();}
  };
@@ -142,7 +145,7 @@ function makeReadingCarousel(body,lesson,index,done,saved){
  track.addEventListener('pointermove',e=>moveGesture(e.pointerId,e.clientX,e.clientY,e),{passive:false});
  stage.addEventListener('pointerup',e=>endGesture(e.pointerId,e.clientY));stage.addEventListener('pointercancel',e=>cancelGesture(e.pointerId));stage.addEventListener('lostpointercapture',e=>cancelGesture(e.pointerId));
  track.addEventListener('touchstart',e=>{if(e.touches.length!==1)return;const t=e.changedTouches[0]||e.touches[0];startGesture(t.identifier,t.clientX,t.clientY,e.target);},{passive:true});
- track.addEventListener('touchmove',e=>{if(!session)return;const t=[...e.changedTouches].find(x=>x.identifier===session.id)||[...e.touches].find(x=>x.identifier===session.id);if(!t)return;e.preventDefault();moveGesture(t.identifier,t.clientX,t.clientY,e);},{passive:false});
+ track.addEventListener('touchmove',e=>{if(!session)return;const t=[...e.changedTouches].find(x=>x.identifier===session.id)||[...e.touches].find(x=>x.identifier===session.id);if(!t)return;moveGesture(t.identifier,t.clientX,t.clientY,e);},{passive:false});
  track.addEventListener('touchend',e=>{const t=[...e.changedTouches].find(x=>x.identifier===session?.id);if(t)endGesture(t.identifier,t.clientY);},{passive:true});
  track.addEventListener('touchcancel',e=>{const t=[...e.changedTouches].find(x=>x.identifier===session?.id);if(t)cancelGesture(t.identifier);},{passive:true});
  stage.addEventListener('click',e=>{const target=e.target;const same=suppressClickTarget&&(target===suppressClickTarget||target.contains?.(suppressClickTarget)||suppressClickTarget.contains?.(target));if(suppressClick&&same&&performance.now()<=suppressClickUntil){e.preventDefault();e.stopPropagation();}suppressClick=false;suppressClickTarget=null;clearTimeout(suppressTimer);},true);
