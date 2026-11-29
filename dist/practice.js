@@ -1,7 +1,7 @@
 // Original exam-style problems. References support the underlying methods;
 // these are practice marks and solutions, not an official examination scheme.
 const EXAM_PROBLEMS = [];
-const equation = s => `<div class="equation">${proseHTML(s)}</div>`;
+const equation = mathBlock;
 const examTable = (headers,rows) => `<div class="exam-table-wrap"><table><thead><tr>${headers.map(x=>`<th scope="col">${proseHTML(x)}</th>`).join('')}</tr></thead><tbody>${rows.map(row=>`<tr>${row.map(x=>`<td>${proseHTML(x)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
 function problem(id,lesson,title,statement,parts,hint,pitfall,refs=[]){EXAM_PROBLEMS.push({id,lesson,title,statement:proseHTML(statement),parts:parts.map(([marks,ask,solution])=>({marks,ask:proseHTML(ask),solution:proseHTML(solution)})),hint:proseHTML(hint),pitfall:proseHTML(pitfall),refs:refs.length?refs:lessonForPractice(lesson).sources});}
 const lessonForPractice=id=>LESSONS.find(l=>l.id===id);
@@ -139,7 +139,10 @@ problem('HT-16','linear','Half full can still mean a linear-length search',
  ],'Calculate the home position of every inserted key.','A load threshold controls crowding; it does not fix a hash function that maps all supplied keys to one home.');
 
 problem('HT-17','linear','Use a probe-cost model without confusing two models',
- p('Assume textbook large-table estimates for linear probing with independently uniform home positions and no tombstones: successful probes ≈½(1+1/(1−α)); unsuccessful probes ≈½(1+1/(1−α)²). Separately, ideal uniform probing has an unsuccessful-search upper bound 1/(1−α). Treat these as different models.'),[
+ p('Assume textbook large-table estimates for linear probing with independently uniform home positions and no tombstones:')+
+ mathBlock('successful probes ≈½(1+1/(1−α)); unsuccessful probes ≈½(1+1/(1−α)²).')+
+ mathBlock('Separately, ideal uniform probing has an unsuccessful-search upper bound 1/(1−α).')+
+ p('Treat these as different models.'),[
  [2,'At α=0.8, calculate all three quantities.',p('Since 1−α=0.2, the linear-probing estimates are ½(1+5)=3 successful probes and ½(1+25)=13 unsuccessful probes. The ideal uniform-probing bound is 5. It is not the linear-probing unsuccessful estimate.')],
  [3,'Choose the largest α allowed by a linear-probing unsuccessful-search budget of 4 expected probes under the supplied estimate.',equation('½(1 + 1/(1−α)²) ≤ 4')+p('Rearrange to 1/(1−α)²≤7. Because 0≤α<1, take the positive square root: 1−α≥1/√7, so α≤1−1/√7≈0.6220.')],
  [2,'Can a particular failed lookup still take 20 probes at that chosen load?',p('Yes. An expected-cost target constrains an average under a model, not each individual operation. Actual clustering and finite-table effects also differ from the approximation. For a hard per-request budget, this average alone is insufficient.')]
@@ -307,7 +310,8 @@ problem('MPI-12','mpi-sum','Build a distributed dot product from two uneven arra
  ],'A dot product combines corresponding positions, then sums scalar contributions.','Scattering the two arrays with different partitions can silently multiply unrelated elements.',[mpiRef('MPI_Scatterv'),mpiRef('MPI_Reduce')]);
 
 problem('MPI-13','performance','Find an optimal process count when communication grows',
- p('For a fixed job, assume the model T(P)=120/P+0.2(P−1) seconds for integer 1≤P≤64. The first term is perfectly divided computation and the second is communication overhead. There is no other cost in this model.'),[
+ mathBlock('For a fixed job, assume the model T(P)=120/P+0.2(P−1) seconds for integer 1≤P≤64.')+
+ p('The first term is perfectly divided computation and the second is communication overhead. There is no other cost in this model.'),[
  [2,'Compute T(1), T(8), and T(64).',p('T(1)=120 s. T(8)=15+1.4=16.4 s. T(64)=1.875+12.6=14.475 s. More processes reduce computation but increase the other term.')],
  [4,'Find all integer minimizers without assuming that the largest P is best.',equation('T(P+1)−T(P) = 0.2 − 120/[P(P+1)]')+p('The difference is negative when P(P+1)<600, zero when P(P+1)=600, and positive afterwards. Since 24×25=600, the time decreases through P=24, is unchanged from 24 to 25, then increases. Both 24 and 25 minimize the model, with T=9.6 s.')],
  [2,'Give speedup and efficiency at P=24, and explain the scope of the answer.',p('Speedup is 120/9.6=12.5. Efficiency is 12.5/24≈0.5208, or 52.1%. The optimal P applies to this fixed-work model and its allowed process counts. Different hardware, message patterns, or scheduling constraints can change the optimum.')]
@@ -328,7 +332,8 @@ problem('MPI-15','performance','Choose a partition that exchanges less boundary 
  ],'Count remote edges, not the entire perimeter indiscriminately.','Send volume and receive volume are each the stated count; adding both doubles it and changes the requested metric.');
 
 problem('MPI-16','performance','Read strong and weak scaling results using the right baseline',
- p('Assume T(N,P)=N/P+10 log₂P time units, with P a power of two and N units of total computational work. For strong scaling fix N=1,024. For weak scaling fix work per rank at 1,024, so N=1,024P.'),[
+ mathBlock('Assume T(N,P)=N/P+10 log₂P time units, with P a power of two and N units of total computational work.')+
+ p('For strong scaling fix N=1,024. For weak scaling fix work per rank at 1,024, so N=1,024P.'),[
  [3,'Compute 16-rank strong-scaling speedup and efficiency.',p('The serial baseline is T(1,024,1)=1,024. At 16 ranks, T=64+40=104. Speedup is 1,024/104≈9.846; efficiency is 1,024/(104×16)=8/13≈61.54%. The input is the same size in both times.')],
  [2,'Compute the 16-rank weak-scaling time and weak-scaling efficiency.',p('Now N=16,384, so T=1,024+40=1,064. Comparing against the one-rank per-rank workload gives weak efficiency 1,024/1,064≈96.24%. The near-constant time supports handling a larger problem; it is not a 16× speedup for the fixed 1,024-unit job.')],
  [3,'Local elapsed times for a measured phase are [2.1,2.0,3.4,2.2] seconds. What duration should be reported for the phase, and how can MPI compute it?',p('With a coordinated phase start, report the slowest local elapsed time: 3.4 s. Compute each rank’s duration using its own MPI_Wtime difference, then MPI_Reduce with MPI_MAX (or Allreduce if all ranks need it). Do not average away the slow worker. Avoid subtracting timestamps from different ranks unless clock synchronization is established.')]
@@ -338,11 +343,18 @@ problem('MPI-16','performance','Read strong and weak scaling results using the r
 lessonForPractice('chaining').body += `<section class="reasoning-bridge">`+
  h('Turn a random placement into a number you can analyze')+
  p(`An exam may describe a ${term('random variable')} instead of giving a finished table. The experiment is to assign the keys to buckets using a stated random model. The bucket length changes from one assignment to another. The notation Pr(A) means “the probability that event A happens”; E[X] means the ${term('expectation','expected value')} of X.`)+
- p('Expected value is a weighted average. A fair six-sided die has mean (1+2+3+4+5+6)/6=3.5 even though no roll shows 3.5. Likewise, an expected chain length of 2.4 does not mean a bucket stores a fractional key or that every bucket is nearly that size.')+
- p(`A complicated count is easier if we break it into little yes/no questions. For a fixed bucket Z, let Xᵢ be 1 if key i lands there and 0 otherwise. Such a variable is an ${term('indicator')}. If the event happens with probability p, its mean is 1×p+0×(1−p)=p.`)+
- p(`There are n contributions, so the chain length is L=X₁+…+Xₙ. The symbol Σ is a short way to write that addition: Σᵢ₌₁ⁿXᵢ means “add Xᵢ for i from 1 to n.” By ${term('linearity of expectation')}, we may average each contribution separately and add the answers. If each key chooses Z with probability 1/b, then E[L]=n/b=α.`)+
+ p('Expected value is a weighted average.')+
+ mathBlock('A fair six-sided die has mean (1+2+3+4+5+6)/6=3.5 even though no roll shows 3.5.')+
+ p('Likewise, an expected chain length of 2.4 does not mean a bucket stores a fractional key or that every bucket is nearly that size.')+
+ p(`A complicated count is easier if we break it into little yes/no questions. For a fixed bucket Z, let Xᵢ be 1 if key i lands there and 0 otherwise. Such a variable is an ${term('indicator')}.`)+
+ mathBlock(`If the event happens with probability p, its mean is 1×p+0×(1−p)=p.`)+
+ mathBlock(`There are n contributions, so the chain length is L=X₁+…+Xₙ.`)+
+ p(`The symbol Σ is a short way to write that addition: Σᵢ₌₁ⁿXᵢ means “add Xᵢ for i from 1 to n.” By ${term('linearity of expectation')}, we may average each contribution separately and add the answers.`)+
+ mathBlock(`If each key chooses Z with probability 1/b, then E[L]=n/b=α.`)+
  h('Know which step needs independence')+
- p(`Adding expectations never needs ${term('independence')}. Multiplying probabilities usually does. Under the independent uniform model, the chance that all n keys miss Z is (1−1/b)ⁿ. Without independence, knowing that each individual key misses with probability 1−1/b is not enough to multiply those probabilities.`)+
+ p(`Adding expectations never needs ${term('independence')}. Multiplying probabilities usually does.`)+
+ mathBlock(`Under the independent uniform model, the chance that all n keys miss Z is (1−1/b)ⁿ.`)+
+ p(`Without independence, knowing that each individual key misses with probability 1−1/b is not enough to multiply those probabilities.`)+
  p(`Independence also lets us describe L using the ${term('binomial distribution')}: n independent yes/no trials, each with hit probability 1/b. It gives mean n/b and ${term('variance')} n(1/b)(1−1/b). Variance measures spread; a mean by itself does not tell you how uneven a table can be.`)+
  p(`Sometimes an exam asks only for a bound rather than an exact distribution. The ${term('Markov bound')} uses a nonnegative variable’s mean, and the ${term('Chebyshev bound')} uses its variance to bound distance from the mean. The solved questions below derive examples and explain the difference between “at most this probability” and “exactly this probability.”`)+
  p(`Another useful experiment selects h from a ${term('universal hashing','universal family')} while the keys are fixed. A bound on each pair’s collision probability is enough to bound expected lookup work. It is weaker than a promise that every key has a fully independent random hash. Always start by writing what is random, what is fixed, and what is being counted.`)+`</section>`;

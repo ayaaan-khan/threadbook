@@ -23,6 +23,8 @@ jobs:
           node-version: '24'
       - name: Check lessons and application
         run: node validate.mjs
+      - name: Check PIN sync authentication
+        run: node --test sync-server/test/*.test.mjs
       - name: Version assets and build portable copy
         run: node package.mjs
       - uses: actions/configure-pages@v5

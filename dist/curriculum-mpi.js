@@ -67,7 +67,10 @@ problem('MPI-18','mpi-tools','Budget buffered sends and prove readiness',
 problem('MPI-19','mpi-patterns','Assemble an uneven vector for a row-distributed product',
  p('Three ranks own consecutive rows of A: rank 0 owns [1,2,0,0] and [0,1,3,0], rank 1 owns [0,0,1,4], and rank 2 owns [2,0,0,1]. The input vector x is also distributed: rank 0 owns [2,1], rank 1 owns [], and rank 2 owns [3,4]. Use double throughout.'),[
  [3,'Give the Allgatherv receive counts and displacements, and the vector every rank obtains.',p('Use counts=[2,0,2] and displacements=[0,2,2] on every rank, in units of MPI_DOUBLE’s extent. Each rank contributes its local vector count; every rank receives [2,1,3,4]. Allocate room for four doubles everywhere, with valid storage for the empty contribution. The rootless call is MPI_Allgatherv(local_x, local_n, MPI_DOUBLE, x, counts, displs, MPI_DOUBLE, MPI_COMM_WORLD).')],
- [3,'Compute the local row products and explain whether they require a sum reduction.',p('Rank 0 computes 1×2+2×1=4 and 1×1+3×3=10. Rank 1 computes 1×3+4×4=19. Rank 2 computes 2×2+1×4=8. The distributed output is [4,10] at rank 0, [19] at rank 1, and [8] at rank 2. Each row has a unique owner computing all its terms, so there is no cross-rank sum for that row.')],
+ [3,'Compute the local row products and explain whether they require a sum reduction.',mathBlock('Rank 0 computes 1×2+2×1=4 and 1×1+3×3=10.')+
+ mathBlock('Rank 1 computes 1×3+4×4=19.')+
+ mathBlock('Rank 2 computes 2×2+1×4=8.')+
+ p('The distributed output is [4,10] at rank 0, [19] at rank 1, and [8] at rank 2. Each row has a unique owner computing all its terms, so there is no cross-rank sum for that row.')],
  [2,'Rank 0 needs the complete y. Choose its final collective and counts. What changes if only local y is needed?',p('Use Gatherv with output counts [2,1,1] and displacements [0,2,3] at root 0, obtaining [4,10,19,8]. These are output-row counts, distinct from the input-vector counts. If subsequent computation needs only the local output rows, omit this gather and keep y distributed. Replicating x everywhere still costs four doubles per rank in this example.')]
  ],'Input vector ownership and output row ownership are separate layouts.','Allgatherv concatenates pieces; Allreduce would combine matching positions instead.');
 

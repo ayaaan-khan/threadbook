@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 const html=fs.readFileSync('dist/index.html','utf8');
 const scripts=[...html.matchAll(/<script src="([^"?]+)(?:\?[^\"]*)?" defer><\/script>/g)].map(m=>m[1]);
 const allCode=scripts.map(name=>{const code=fs.readFileSync('dist/'+name,'utf8');new vm.Script(code,{filename:name});return code;});
-const modelCode=scripts.map((name,i)=>['app.js','exam-ui.js'].includes(name)?'':allCode[i]).join('\n');
+const modelCode=scripts.map((name,i)=>['app.js','exam-ui.js','sync.js'].includes(name)?'':allCode[i]).join('\n');
 const data=vm.runInNewContext(modelCode+';({LESSONS,GLOSSARY,EXAM_PROBLEMS,COURSE_SECTIONS,GROUPS,COURSE_DOCUMENTS});');
 const ids=new Set(data.LESSONS.map(l=>l.id));
 assert.equal(ids.size,data.LESSONS.length,'Unique lesson IDs');

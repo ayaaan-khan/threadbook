@@ -1,5 +1,6 @@
 const term = (key, label = key) => `<button class="term" data-term="${key}" aria-haspopup="dialog">${label}</button>`;
 const proseHTML = s => String(s).replace(/<(?!\/?(?:p|h[1-6]|strong|em|small|code|pre|div|span|section|aside|ol|ul|li|details|summary|button|a|br|sub|sup|table|thead|tbody|tr|td|th|figure|figcaption|dl|dt|dd)\b[^<>]*>)/gi,'&lt;');
+const mathBlock = s => `<div class="equation">${proseHTML(s)}</div>`;
 const p = s => `<p>${proseHTML(s)}</p>`;
 const h = s => `<h2>${proseHTML(s)}</h2>`;
 const callout = (title, body) => `<aside class="callout"><span class="callout-icon">✳</span><div><strong>${title}</strong><p>${body}</p></div></aside>`;
@@ -71,7 +72,9 @@ const LESSONS = [
  `<div data-viz="scaling"></div>`+
  p(`Suppose a user profile is stored under a user ID. A ${term('hash function')} can help find it quickly in memory. The same idea can choose a server that owns it. If the work is a large calculation instead, ${term('MPI')} lets several ${term('process','processes')} cooperate by sending messages. These are two ways of dealing with the same larger question: how do we make more resources useful?`)+
  h('Find the part that is holding everything back')+
- p(`If 80% of a job can be shared and 20% must stay sequential, four workers need at least 0.20 + 0.80/4 = 0.40 of the original time, before communication costs. That gives a ${term('speedup')} of 1/0.40 = 2.5, not 4. Even infinitely many workers cannot remove the fixed 20%; the limit is 5×.`)+
+ mathBlock(`If 80% of a job can be shared and 20% must stay sequential, four workers need at least 0.20 + 0.80/4 = 0.40 of the original time, before communication costs.`)+
+ mathBlock(`That gives a ${term('speedup')} of 1/0.40 = 2.5, not 4.`)+
+ p(`Even infinitely many workers cannot remove the fixed 20%; the limit is 5×.`)+
  exercise('You add more web servers, but every request still waits on one busy database. What should you examine?', 'Follow a request through the whole system. Where does it spend its time?', `Measure database work and queues: the database may be the ${term('bottleneck')}. Reducing repeated queries, improving indexes, caching suitable results, or partitioning data may help. More web servers alone can increase the queue at that same database. Pick a change using measurements rather than the server count.`),sources:sources(['Cornell Virtual Workshop · Amdahl’s law','https://cvw.cac.cornell.edu/parallel/efficiency/amdahls-law'])},
  {id:'hashing',group:'Hash tables',title:'A little structure. A lot less searching.',short:'Finding things with a hash',desc:'Turn a key into a place to look, instead of looking everywhere.',accent:'purple',body:
  p(`You have a thousand contacts and want Meera’s phone number. Reading every name would work, but it would get slower as the list grows. A hash table uses a ${term('key')} to calculate where to look.`)+
@@ -225,7 +228,8 @@ const LESSONS = [
  h('Exchange boundaries instead of the entire world')+
  p(`In a grid simulation, each rank can own a block of cells. An update often needs neighboring cells just outside the block. Store those as a ${term('halo')}, exchange edge values with neighboring ranks, then update the boundary. Compute interior cells while nonblocking exchanges are in flight when the implementation supports useful overlap.`)+
  p('As blocks get smaller, their boundary becomes large compared with their interior. In a square block of side L, useful cells scale like L² while edge data scales like L. Dividing a fixed grid among more ranks eventually makes communication dominate. A better partition or fewer, larger messages can help more than adding ranks.')+
- p('A simple communication model is time ≈ a + b × bytes: a is a per-message startup cost and b is transfer time per byte. Combining many tiny messages can reduce repeated startup cost. It can also delay data, so choose using measurements rather than treating larger messages as automatically better.')+
+ mathBlock('A simple communication model is time ≈ a + b × bytes: a is a per-message startup cost and b is transfer time per byte.')+
+ p('Combining many tiny messages can reduce repeated startup cost. It can also delay data, so choose using measurements rather than treating larger messages as automatically better.')+
  exercise('A 100 × 100 block exchanges four edges of 100 values. A 10 × 10 block exchanges four edges of 10. How does edge data compare with useful cells?', 'Compare 4L with L²; ignore corner details for this estimate.', 'The first block exchanges 400 edge values for 10,000 cells: 0.04 per cell. The second exchanges 40 for 100 cells: 0.4 per cell, ten times as much. Smaller subdomains can increase communication cost relative to useful work.'),sources:sources(MPI('MPI_Wtime'),MPI('MPI_Reduce'),['Cornell Virtual Workshop · Parallel efficiency','https://cvw.cac.cornell.edu/parallel/efficiency/amdahls-law'])}
 ];
 

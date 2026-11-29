@@ -2,7 +2,7 @@
 
 A personal, mobile-first learning space for **Intro to Scalable Systems (DS221 coursework)**. The course follows two syllabus sections: **Algorithms and Data Structures** and **Parallel Computing**. Hash Tables and MPI remain topics inside those sections.
 
-The app includes 44 lessons, 104 original multipart exam-style problems with complete worked solutions, expandable definitions, seventeen interactive figures, lesson notes, saved lessons, progress, reading-size controls, and three themes. The homepage opens directly to the syllabus list; recent reading lives in the sidebar. Data stays in browser storage. Export/import backups to transfer learning data between devices; there is no cross-device account sync.
+The app includes 44 lessons, 104 original multipart exam-style problems with complete worked solutions, expandable definitions, seventeen interactive figures, lesson notes, saved lessons, progress, reading-size controls, and five themes. The homepage opens directly to the syllabus list; recent reading lives in the sidebar. Comfort settings sync across devices after the single PIN sign-in. Notes, saved lessons, and lesson progress stay in browser storage; export/import backups to transfer that learning data.
 
 Live site: https://ayaaan-khan.github.io/threadbook/
 
@@ -27,7 +27,7 @@ Browser QA and actual MPI execution require a browser and an MPI installation re
 
 The site is hosted with GitHub Pages. Pushing `main` runs the included validation and publishing workflow. GitHub Pages is configured to use GitHub Actions.
 
-The workflow deploys the contents of `dist/` on pushes to `main` and by manual dispatch. For another repository, enable **Settings → Pages → Source → GitHub Actions** first. Workflow reference: [GitHub Pages custom workflows](https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages). The older reserved Sites project identity is retained in `.openai/hosting.json`; that reserved Sites address is not the live GitHub Pages URL.
+The workflow deploys the contents of `dist/` on pushes to `main` and by manual dispatch. For another repository, enable **Settings → Pages → Source → GitHub Actions** first. Workflow reference: [GitHub Pages custom workflows](https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages). The Sites project identity in `.openai/hosting.json` now belongs to the PIN-protected settings API; the learning frontend remains on GitHub Pages. Its deployable source and migrations live in `sync-server/`.
 
 ## Course references
 
@@ -35,4 +35,14 @@ The syllabus and original lecture links come from [IISc DS221](https://cds.iisc.
 
 Practice questions, marks, examples, and solutions are original revision material. They are not official assignments, an official marking scheme, or a claim about the questions that will appear in an exam.
 
-This project does not require any paid API, backend, environment variable, or secret. Google Fonts enhance the hosted appearance; system font fallbacks keep it usable without them.
+This project does not require any paid API, backend, environment variable, or secret. Fonts are self-hosted with their Open Font Licenses in `dist/assets/fonts/`. The portable build embeds the fonts and dot vector. Retro Soft, Square, Clear, and Mono reading fonts can be selected in Comfort. Background motion is optional and respects reduced-motion preferences.
+
+## PIN and cross-device Comfort settings
+
+`sync-server/` contains the Worker API, schema-only D1 migrations, and real-SQLite integration tests. Runtime secrets (`PIN_PEPPER`, `INITIAL_PIN_SALT`, `INITIAL_PIN_DIGEST`) are configured privately through Sites and are never committed. No PIN is embedded in the browser or public source. The initial PIN was supplied privately in the task conversation; it can be changed in Comfort after sign-in. A PIN change keeps the current session and requires other devices to sign in again.
+
+The shared profile syncs only theme, reading font, text size, quiet-reading mode, and background animation. The browser sends no lesson notes or progress to this API. Settings are merged per changed field; revision checks avoid losing unrelated concurrent device edits. The client keeps pending changes during disconnection and checks for remote changes on focus and every 15 seconds while visible.
+
+The public API origin is `https://threadbook-ayaan.bigcrystal5.chatgpt.site`; reads and writes require an opaque authenticated session token. The public learning frontend stays at the GitHub Pages URL above. Source updates to the API must follow the Sites source/publish workflow from `sync-server/`; the GitHub workflow deploys only the frontend.
+
+Run `node --test sync-server/test/*.test.mjs` with Node 24 for authentication, revocation, CORS, concurrent preferences, and delayed-request tests. To change the schema, run `npm ci` and `npm run db:generate` inside `sync-server/`, then publish its new migration through Sites.
