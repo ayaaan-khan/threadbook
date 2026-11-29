@@ -4,9 +4,9 @@
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#08090c"><meta name="description" content="Threadbook — DS221 lessons and fully solved exam practice for algorithms, data structures, and parallel computing.">
   <title>Threadbook · Your learning space</title>
-  <link rel="icon" href="icon.svg" type="image/svg+xml"><link rel="stylesheet" href="style.css?v=051e6b3a4879">
+  <link rel="icon" href="icon.svg" type="image/svg+xml"><link rel="stylesheet" href="style.css?v=51e759577a99">
   <script>try{const s=JSON.parse(localStorage.getItem('threadbook-v1')||'{}');document.documentElement.dataset.theme=s.appearanceVersion===3&&['light','dark','forest','amber','midnight'].includes(s.theme)?s.theme:'dark';document.documentElement.dataset.font=['retro','square','clear','mono'].includes(s.font)?s.font:'retro';document.documentElement.dataset.motion=s.motion===false?'off':'on'}catch{}</script>
-  <script src="katex.js?v=051e6b3a4879" defer></script><script src="content.js?v=051e6b3a4879" defer></script><script src="practice.js?v=051e6b3a4879" defer></script><script src="curriculum-algorithms.js?v=051e6b3a4879" defer></script><script src="curriculum-parallel.js?v=051e6b3a4879" defer></script><script src="curriculum-mpi.js?v=051e6b3a4879" defer></script><script src="curriculum-map.js?v=051e6b3a4879" defer></script><script src="curriculum-viz.js?v=051e6b3a4879" defer></script><script src="exam-ui.js?v=051e6b3a4879" defer></script><script src="sync.js?v=051e6b3a4879" defer></script><script src="app.js?v=051e6b3a4879" defer></script>
+  <script src="katex.js?v=51e759577a99" defer></script><script src="content.js?v=51e759577a99" defer></script><script src="practice.js?v=51e759577a99" defer></script><script src="curriculum-algorithms.js?v=51e759577a99" defer></script><script src="curriculum-parallel.js?v=51e759577a99" defer></script><script src="curriculum-mpi.js?v=51e759577a99" defer></script><script src="curriculum-map.js?v=51e759577a99" defer></script><script src="curriculum-viz.js?v=51e759577a99" defer></script><script src="exam-ui.js?v=51e759577a99" defer></script><script src="sync.js?v=51e759577a99" defer></script><script src="app.js?v=51e759577a99" defer></script>
 </head>
 <body>
   <div class="ambient-field" aria-hidden="true"><span></span><span></span></div>
@@ -35,6 +35,9 @@
     <h3>Reading font</h3>
     <label class="comfort-select"><span class="sr-only">Choose a reading font</span><select id="font-family-select"><option value="retro">Retro Soft · Exo 2</option><option value="square">Square · Chakra Petch</option><option value="clear">Clear · IBM Plex Sans</option><option value="mono">Mono · JetBrains Mono</option></select></label>
     <div class="font-live-sample">A little structure. A lot less searching.<small>Clear letters, a little breathing room, one idea at a time.</small></div>
+    <h3>Math font</h3>
+    <label class="comfort-select"><span class="sr-only">Choose a mathematical font style</span><select id="math-font-select"><option value="classic">Classic · KaTeX</option><option value="normal">Math normal</option><option value="roman">Roman</option><option value="italic">Italic</option><option value="bold">Bold</option><option value="sans">Sans serif</option><option value="mono">Monospace</option></select></label>
+    <div class="math-font-preview"><span class="eyebrow">LIVE PREVIEW</span><div id="math-font-sample" class="equation" aria-label="Math font preview"></div></div>
     <h3>Choose a theme</h3>
     <div class="theme-options">
       <button data-theme-choice="dark"><span class="theme-sample dark-sample"></span>Obsidian</button>

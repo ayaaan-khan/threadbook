@@ -1,6 +1,6 @@
 window.ThreadbookSync=(()=>{
  const API='https://threadbook-ayaan.bigcrystal5.chatgpt.site',SESSION_KEY='threadbook-sync-session',PENDING_KEY='threadbook-sync-pending';
- const KEYS=['theme','font','fontSize','focus','motion','scrollSpeed','swipeSpeed'];
+ const KEYS=['theme','font','fontSize','focus','motion','scrollSpeed','swipeSpeed','mathFont'];
  let token='',pending={},revision=-1,epoch=0,running=false,timer,initialized=false;
  const el=id=>document.getElementById(id);
  const readStorage=key=>{try{return JSON.parse(localStorage.getItem(key)||'null');}catch{return null;}};

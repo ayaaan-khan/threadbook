@@ -25,24 +25,25 @@ const groupFor = id => GROUPS.find(g=>g.ids.includes(id));
 const lessonFor = id => LESSONS.find(l=>l.id===id);
 const readingTime = l => Math.max(3,Math.ceil(l.body.replace(/<[^>]+>/g,' ').split(/\s+/).length/170));
 let storageAvailable = true;
-let state = {appearanceVersion:3,theme:'dark',font:'retro',motion:true,fontSize:18,focus:false,scrollSpeed:40,swipeSpeed:100,saved:[],completed:[],notes:{},lastLesson:'hashing'};
+let state = {appearanceVersion:3,theme:'dark',font:'retro',mathFont:'classic',motion:true,fontSize:18,focus:false,scrollSpeed:40,swipeSpeed:100,saved:[],completed:[],notes:{},lastLesson:'hashing'};
 try{const saved=JSON.parse(localStorage.getItem('threadbook-v1')||'null');if(saved&&typeof saved==='object'){state={...state,...saved};if(saved.appearanceVersion!==3)state.theme='dark';}}catch{storageAvailable=false;}
 function cleanState(s){
  const valid=xs=>Array.isArray(xs)?[...new Set(xs.filter(id=>!!lessonFor(id)))]:[];
  const notes={};if(s.notes&&typeof s.notes==='object')for(const [k,v] of Object.entries(s.notes))if(lessonFor(k)&&typeof v==='string')notes[k]=v.slice(0,100000);
- return {appearanceVersion:3,theme:['light','dark','forest','amber','midnight'].includes(s.theme)?s.theme:'dark',font:['retro','square','clear','mono'].includes(s.font)?s.font:'retro',motion:typeof s.motion==='boolean'?s.motion:true,fontSize:Math.min(24,Math.max(16,Number(s.fontSize)||18)),focus:!!s.focus,scrollSpeed:Math.min(120,Math.max(20,Math.round((Number(s.scrollSpeed)||40)/5)*5)),swipeSpeed:Math.min(160,Math.max(60,Number(s.swipeSpeed)||100)),saved:valid(s.saved),completed:valid(s.completed),notes,lastLesson:lessonFor(s.lastLesson)?s.lastLesson:'hashing'};
+ return {appearanceVersion:3,theme:['light','dark','forest','amber','midnight'].includes(s.theme)?s.theme:'dark',font:['retro','square','clear','mono'].includes(s.font)?s.font:'retro',mathFont:['classic','normal','roman','italic','bold','sans','mono'].includes(s.mathFont)?s.mathFont:'classic',motion:typeof s.motion==='boolean'?s.motion:true,fontSize:Math.min(24,Math.max(16,Number(s.fontSize)||18)),focus:!!s.focus,scrollSpeed:Math.min(120,Math.max(20,Math.round((Number(s.scrollSpeed)||40)/5)*5)),swipeSpeed:Math.min(160,Math.max(60,Number(s.swipeSpeed)||100)),saved:valid(s.saved),completed:valid(s.completed),notes,lastLesson:lessonFor(s.lastLesson)?s.lastLesson:'hashing'};
 }
 state=cleanState(state);
 function persist(){try{localStorage.setItem('threadbook-v1',JSON.stringify(state));storageAvailable=true;}catch{storageAvailable=false;toast('Browser storage is unavailable. Export a backup to keep your changes.');}}
 let currentView='home';let currentLesson=null;let toastTimer;
 function toast(message){$('#toast').textContent=message;$('#toast').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('#toast').hidden=true,3500);}
+let appliedMathFont='';
 function applyPreferences(){
- document.documentElement.dataset.theme=state.theme;document.documentElement.dataset.font=state.font;document.documentElement.dataset.motion=state.motion?'on':'off';document.documentElement.style.setProperty('--reading-size',state.fontSize+'px');document.body.classList.toggle('focus-reading',state.focus);
- $('#font-size-label').textContent=state.fontSize+' px';$('#scroll-speed').value=state.scrollSpeed;$('#scroll-speed-value').value=state.scrollSpeed+' px/s';$('#swipe-speed').value=state.swipeSpeed;$('#swipe-speed-value').value=state.swipeSpeed+'%';$('#font-family-select').value=state.font;$('#focus-toggle').checked=state.focus;$('#motion-toggle').checked=state.motion;
+ document.documentElement.dataset.theme=state.theme;document.documentElement.dataset.font=state.font;document.documentElement.dataset.mathFont=state.mathFont;document.documentElement.dataset.motion=state.motion?'on':'off';document.documentElement.style.setProperty('--reading-size',state.fontSize+'px');document.body.classList.toggle('focus-reading',state.focus);
+ $('#font-size-label').textContent=state.fontSize+' px';$('#math-font-select').value=state.mathFont;$('#scroll-speed').value=state.scrollSpeed;$('#scroll-speed-value').value=state.scrollSpeed+' px/s';$('#swipe-speed').value=state.swipeSpeed;$('#swipe-speed-value').value=state.swipeSpeed+'%';$('#font-family-select').value=state.font;$('#focus-toggle').checked=state.focus;$('#motion-toggle').checked=state.motion;renderMathFontSample();if(appliedMathFont!==state.mathFont){appliedMathFont=state.mathFont;typesetEquations(document,true);}
  $$('[data-theme-choice]').forEach(b=>{b.classList.toggle('selected',b.dataset.themeChoice===state.theme);b.setAttribute('aria-pressed',String(b.dataset.themeChoice===state.theme));});
  $('meta[name=theme-color]').content=({dark:'#020306',amber:'#0c0a07',midnight:'#070d17',forest:'#f3f7f3',light:'#faf9fd'})[state.theme];
 }
-const COMFORT_KEYS=['theme','font','motion','fontSize','focus','scrollSpeed','swipeSpeed'];
+const COMFORT_KEYS=['theme','font','motion','fontSize','focus','scrollSpeed','swipeSpeed','mathFont'];
 function changeComfort(patch){Object.assign(state,patch);applyPreferences();persist();window.ThreadbookSync?.preferencesChanged(patch);}
 window.ThreadbookComfort={read:()=>Object.fromEntries(COMFORT_KEYS.map(k=>[k,state[k]])),apply:patch=>{const next=cleanState({...state,...patch});for(const k of COMFORT_KEYS)state[k]=next[k];applyPreferences();persist();}};
 
@@ -85,7 +86,9 @@ function equationTex(source){
  }
  return out;
 }
-function typesetEquations(root){if(!window.katex)return;root.querySelectorAll('.equation:not([data-typeset])').forEach(el=>{if(el.querySelector('.term'))return;try{const latex=equationTex(el.textContent);el.innerHTML=window.katex.renderToString(latex,{displayMode:true,throwOnError:false,strict:'ignore',output:'htmlAndMathml'});el.dataset.typeset='true';}catch{el.dataset.typeset='fallback';}});}
+function mathStyleTex(latex,style=state.mathFont){const command={normal:'mathnormal',roman:'mathrm',italic:'mathit',bold:'mathbf',sans:'mathsf',mono:'mathtt'}[style];return command?`\\${command}{${latex}}`:latex;}
+function renderMathFontSample(){const el=$('#math-font-sample');if(!el||!window.katex)return;const latex='3x^2\\in R\\subset Q';el.dataset.latex=latex;el.dataset.typeset='true';try{el.innerHTML=window.katex.renderToString(mathStyleTex(latex),{displayMode:true,throwOnError:false,strict:'ignore'});}catch{el.textContent='3x² ∈ R ⊂ Q';}}
+function typesetEquations(root,force=false){if(!window.katex)return;root.querySelectorAll('.equation').forEach(el=>{if(el.querySelector('.term'))return;if(el.dataset.typeset==='true'&&!force)return;try{const latex=el.dataset.latex||equationTex(el.textContent);el.dataset.latex=latex;el.innerHTML=window.katex.renderToString(mathStyleTex(latex),{displayMode:true,throwOnError:false,strict:'ignore',output:'htmlAndMathml'});el.dataset.typeset='true';}catch{el.dataset.typeset='fallback';}});}
 function problemSlideHTML(problem){
  const marks=problemMarks(problem);
  return `<div class="reader-card"><div class="reader-kicker">SOLVED EXAM PROBLEM · ${problem.id} · ${marks} MARKS · ABOUT ${marks*2} MIN</div><h1>${problem.title}</h1><div class="exam-statement">${problem.statement}</div><ol class="exam-parts">${problem.parts.map((part,i)=>`<li><span class="part-letter">(${String.fromCharCode(97+i)})</span><p>${part.ask}</p><span class="part-marks">${part.marks} ${part.marks===1?'mark':'marks'}</span></li>`).join('')}</ol><details class="exam-hint"><summary>A hint, if you need one</summary><p>${problem.hint}</p></details><details class="exam-solution"><summary><span>Read the full worked solution</span><small>Reasoning for every part</small></summary><div class="exam-solution-body">${problem.parts.map((part,i)=>`<section class="solution-part"><h2>Part (${String.fromCharCode(97+i)}) <span>${part.marks} ${part.marks===1?'mark':'marks'}</span></h2>${part.solution}</section>`).join('')}<aside class="exam-pitfall"><strong>A mistake to watch for</strong><p>${problem.pitfall}</p></aside><div class="exam-references"><h3>Background references</h3>${problem.refs.map(r=>`<a href="${r.url}" target="_blank" rel="noopener noreferrer">${r.title}</a>`).join('')}</div></div></details></div>`;
@@ -178,7 +181,7 @@ const openSettings=()=>{closeNavigation();applyPreferences();$('#settings-dialog
 $('.brand').addEventListener('click',e=>{e.preventDefault();closeNavigation();go('home');});
 $('#mobile-practice').onclick=()=>go('practice');$('#settings-open').onclick=openSettings;$('#mobile-settings').onclick=openSettings;$('#mobile-home').onclick=()=>go('home');$('#mobile-saved').onclick=()=>go('saved');$('#course-home').onclick=()=>go('home');$('#mobile-topics').onclick=()=>document.body.classList.contains('nav-open')?closeNavigation():openNavigation();$('#scrim').onclick=closeNavigation;
 $$('[data-theme-choice]').forEach(b=>b.onclick=()=>{changeComfort({theme:b.dataset.themeChoice});});
-$('#font-family-select').onchange=e=>changeComfort({font:e.target.value});$('#motion-toggle').onchange=e=>changeComfort({motion:e.target.checked});
+$('#font-family-select').onchange=e=>changeComfort({font:e.target.value});$('#math-font-select').onchange=e=>changeComfort({mathFont:e.target.value});$('#motion-toggle').onchange=e=>changeComfort({motion:e.target.checked});
 $('#scroll-speed').oninput=e=>{changeComfort({scrollSpeed:Number(e.target.value)});};$('#swipe-speed').oninput=e=>{changeComfort({swipeSpeed:Number(e.target.value)});};
 $('#font-minus').onclick=()=>{changeComfort({fontSize:Math.max(16,state.fontSize-1)});};$('#font-plus').onclick=()=>{changeComfort({fontSize:Math.min(24,state.fontSize+1)});};$('#focus-toggle').onchange=e=>{changeComfort({focus:e.target.checked});};
 $('#export-data').onclick=()=>{const a=document.createElement('a');const url=URL.createObjectURL(new Blob([JSON.stringify({app:'threadbook',version:1,exportedAt:new Date().toISOString(),state},null,2)],{type:'application/json'}));a.href=url;a.download='threadbook-backup.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);$('#backup-status').textContent='Backup exported. Import it in Threadbook on your other device.';};

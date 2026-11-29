@@ -35,7 +35,7 @@ The syllabus and original lecture links come from [IISc DS221](https://cds.iisc.
 
 Practice questions, marks, examples, and solutions are original revision material. They are not official assignments, an official marking scheme, or a claim about the questions that will appear in an exam.
 
-KaTeX 0.16.22 is self-hosted under its MIT license for typeset lesson equations; its license and all font Open Font Licenses are retained in `dist/assets/`. The portable build embeds the renderer, math fonts, reading fonts, and dot vector. Lessons use a vertical section carousel on phones: swipe between subsections, or hold the down control for a one-second delay and slow scroll. A quick second press while holding scrolls upward. The dark theme uses a near-black star field; background motion is optional and respects reduced-motion preferences.
+KaTeX 0.16.22 is self-hosted under its MIT license for typeset lesson equations; its license and all font Open Font Licenses are retained in `dist/assets/`. Comfort offers classic, normal, Roman, italic, bold, sans-serif, and monospace math styles with a live preview; the typeface choices follow [Overleaf’s mathematical-font examples](https://www.overleaf.com/learn/latex/Mathematical_fonts). The portable build embeds the renderer, math fonts, reading fonts, and dot vector. Lessons use full-screen cards on phones: swipe between sections and solved problems, or hold anywhere on text for one second to scroll. A quick second press while holding scrolls upward. The dark theme uses a near-black star field; background motion is optional and respects reduced-motion preferences.
 
 ## PIN and cross-device Comfort settings
 
