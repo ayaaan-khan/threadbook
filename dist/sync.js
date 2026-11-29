@@ -1,14 +1,15 @@
 window.ThreadbookSync=(()=>{
  const API='https://threadbook-ayaan.bigcrystal5.chatgpt.site',SESSION_KEY='threadbook-sync-session',PENDING_KEY='threadbook-sync-pending';
- const KEYS=['theme','font','fontSize','focus','motion'];
+ const KEYS=['theme','font','fontSize','focus','motion','scrollSpeed','swipeSpeed'];
  let token='',pending={},revision=-1,epoch=0,running=false,timer,initialized=false;
  const el=id=>document.getElementById(id);
  const readStorage=key=>{try{return JSON.parse(localStorage.getItem(key)||'null');}catch{return null;}};
  const writeStorage=(key,value)=>{try{value===null?localStorage.removeItem(key):localStorage.setItem(key,JSON.stringify(value));}catch{}};
  const ownPrefs=value=>Object.fromEntries(Object.entries(value||{}).filter(([k])=>KEYS.includes(k)));
+ function gate(locked){document.body.classList.toggle('site-locked',locked);const dialog=el('pin-dialog');if(locked){if(!dialog.open)dialog.showModal();setTimeout(()=>el('sign-in-pin').focus(),0);}else if(dialog.open)dialog.close();}
  function status(message){if(el('sync-status'))el('sync-status').textContent=message;if(el('sync-sign-in'))el('sync-sign-in').hidden=!!token;if(el('sync-sign-out'))el('sync-sign-out').hidden=!token;if(el('change-pin-section'))el('change-pin-section').hidden=!token;}
  function rememberPending(){writeStorage(PENDING_KEY,pending);}
- function signOutLocal(message){epoch++;token='';revision=-1;writeStorage(SESSION_KEY,null);status(message||'Sign in with your PIN to sync your reading settings.');}
+ function signOutLocal(message){epoch++;token='';revision=-1;writeStorage(SESSION_KEY,null);status(message||'Sign in with your PIN to sync your reading settings.');gate(true);}
  async function request(path,method='GET',body,session=token){
   const response=await fetch(API+path,{method,headers:{...(body?{'Content-Type':'application/json'}:{}),...(session?{Authorization:'Bearer '+session}:{})},...(body?{body:JSON.stringify(body)}:{}),cache:'no-store',credentials:'omit'});
   let data;try{data=await response.json();}catch{throw Error('Sync is temporarily unavailable.');}
@@ -23,8 +24,8 @@ window.ThreadbookSync=(()=>{
    const data=await request('/api/preferences',hasChanges?'PATCH':'GET',hasChanges?sent:undefined);
    if(version!==epoch)return;
    if(hasChanges){for(const [key,value] of Object.entries(sent))if(pending[key]===value)delete pending[key];rememberPending();}
-   applyServer(data);status(Object.keys(pending).length?'Saving your latest changes…':'Settings synced across your devices.');
-  }catch(error){if(version!==epoch)return;if(error.status===401)signOutLocal('Enter your PIN again to continue syncing. Your local settings are kept.');else{retryDelay=15000;status('Saved on this device. Sync will retry when the connection returns.');}}
+   applyServer(data);gate(false);status(Object.keys(pending).length?'Saving your latest changes…':'Settings synced across your devices.');
+  }catch(error){if(version!==epoch)return;if(error.status===401)signOutLocal('Enter your PIN again to continue syncing. Your local settings are kept.');else{retryDelay=15000;status('Saved on this device. Sync will retry when the connection returns.');if(document.body.classList.contains('site-locked'))el('pin-error').textContent='Connect to the internet to verify your PIN and open Threadbook.';}}
   finally{running=false;if(version===epoch&&token&&Object.keys(pending).length)schedule(retryDelay);}
  }
  function openPin(){if(el('settings-dialog').open)el('settings-dialog').close();el('pin-error').textContent='';el('sign-in-pin').value='';if(!el('pin-dialog').open)el('pin-dialog').showModal();el('sign-in-pin').focus();}
@@ -32,9 +33,9 @@ window.ThreadbookSync=(()=>{
   event.preventDefault();const pin=el('sign-in-pin').value;if(!/^\d{4,8}$/.test(pin)){el('pin-error').textContent='Enter your 4 to 8 digit PIN.';return;}
   const version=++epoch;el('pin-submit').disabled=true;el('pin-error').textContent='';
   try{
-   const data=await request('/api/login','POST',{pin},'');if(version!==epoch)return;token=data.token;revision=-1;writeStorage(SESSION_KEY,{token,expiresAt:data.expiresAt});
+   const data=await request('/api/login','POST',{pin},'');if(version!==epoch)return;token=data.token;revision=-1;writeStorage(SESSION_KEY,{token,expiresAt:data.expiresAt});gate(false);
    for(const [key,value] of Object.entries(window.ThreadbookComfort.read()))if(!Object.hasOwn(data.preferences||{},key)&&!Object.hasOwn(pending,key))pending[key]=value;rememberPending();
-   applyServer(data);el('sign-in-pin').value='';el('pin-dialog').close();status('Signed in. Syncing your comfort settings…');schedule();
+   applyServer(data);el('sign-in-pin').value='';gate(false);status('Signed in. Syncing your comfort settings…');schedule();
   }catch(error){if(version===epoch)el('pin-error').textContent=error.message||'Could not sign in. Please retry.';}
   finally{el('pin-submit').disabled=false;}
  }
@@ -42,12 +43,12 @@ window.ThreadbookSync=(()=>{
  async function changePin(event){event.preventDefault();const currentPin=el('current-pin').value,newPin=el('new-pin').value;el('change-pin-status').textContent='Updating…';try{await request('/api/change-pin','POST',{currentPin,newPin});el('current-pin').value='';el('new-pin').value='';el('change-pin-status').textContent='PIN updated. Other devices will need the new PIN.';}catch(error){el('change-pin-status').textContent=error.message;}}
  function init(){
   if(initialized)return;initialized=true;pending=ownPrefs(readStorage(PENDING_KEY));const session=readStorage(SESSION_KEY);if(session?.expiresAt>Date.now()&&/^[a-f0-9]{64}$/.test(session.token||''))token=session.token;
-  el('sync-sign-in').onclick=openPin;el('sync-sign-out').onclick=logout;el('pin-form').onsubmit=login;el('pin-skip').onclick=()=>el('pin-dialog').close();el('change-pin-form').onsubmit=changePin;
-  status(token?'Checking your saved comfort settings…':'Sign in with your PIN to keep these settings on every device.');
-  if(API.startsWith('__')){status('Cloud sync is being connected. Your settings are saved on this device.');return;}
+  el('sync-sign-in').onclick=openPin;el('sync-sign-out').onclick=logout;el('pin-form').onsubmit=login;el('pin-dialog').addEventListener('cancel',e=>e.preventDefault());el('pin-form').addEventListener('input',e=>{if(e.target.id==='sign-in-pin')e.target.value=e.target.value.replace(/\D/g,'').slice(0,8);});for(const id of ['current-pin','new-pin'])el(id).addEventListener('input',e=>e.target.value=e.target.value.replace(/\D/g,'').slice(0,8));el('change-pin-form').onsubmit=changePin;
+  status(token?'Checking your saved comfort settings…':'Enter your PIN to open Threadbook.');gate(true);
+  if(API.startsWith('__')){status('Cloud sign-in is unavailable. Enter Threadbook after the sync API is connected.');gate(true);return;}
   if(token)tick();else setTimeout(openPin,0);
   setInterval(tick,15000);window.addEventListener('online',tick);window.addEventListener('focus',tick);document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')tick();});
-  window.addEventListener('storage',event=>{if(event.key===SESSION_KEY){epoch++;const session=readStorage(SESSION_KEY);token=session?.expiresAt>Date.now()?session.token:'';revision=-1;status(token?'Checking synced settings…':'Sign in with your PIN to sync settings.');tick();}});
+  window.addEventListener('storage',event=>{if(event.key===SESSION_KEY){epoch++;const session=readStorage(SESSION_KEY);token=session?.expiresAt>Date.now()?session.token:'';revision=-1;status(token?'Checking synced settings…':'Enter your PIN to open Threadbook.');gate(true);tick();}});
  }
  return {init,preferencesChanged(patch){Object.assign(pending,ownPrefs(patch));rememberPending();if(token){status('Saving your comfort settings…');schedule();}else status('Saved on this device. Sign in with your PIN to sync it.');},refresh:tick};
 })();

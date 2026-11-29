@@ -26,7 +26,7 @@ async function bodyJSON(request){
 function exactKeys(body,keys){if(Object.keys(body).some(k=>!keys.includes(k)))throw new HttpError(400,'Unknown request field.');}
 function validateSettings(body){
  if(!plainObject(body)||!Object.keys(body).length)throw new HttpError(400,'Choose a setting to update.');
- const allowed={theme:v=>['dark','amber','midnight','light','forest'].includes(v),font:v=>['retro','square','clear','mono'].includes(v),fontSize:v=>Number.isInteger(v)&&v>=16&&v<=24,focus:v=>typeof v==='boolean',motion:v=>typeof v==='boolean'};
+ const allowed={theme:v=>['dark','amber','midnight','light','forest'].includes(v),font:v=>['retro','square','clear','mono'].includes(v),fontSize:v=>Number.isInteger(v)&&v>=16&&v<=24,focus:v=>typeof v==='boolean',motion:v=>typeof v==='boolean',scrollSpeed:v=>Number.isInteger(v)&&v>=20&&v<=120&&v%5===0,swipeSpeed:v=>Number.isInteger(v)&&v>=60&&v<=160&&v%10===0};
  for(const [key,value] of Object.entries(body))if(!Object.hasOwn(allowed,key)||!allowed[key](value))throw new HttpError(400,'Invalid reading setting.');
  return body;
 }

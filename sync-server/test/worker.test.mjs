@@ -27,6 +27,13 @@ test('strict fields and payload limits',async()=>{
  assert.equal((await call(env,'/api/preferences','PATCH',{theme:'x'.repeat(2100)},token)).status,413);
  const response=await worker.fetch(req('/api/login','POST',{pin:'1357'}),{});assert.equal(response.status,503);
 });
+test('reader speeds sync only inside their supported ranges',async()=>{
+ const env=await fixture(),token=await signIn(env);
+ assert.equal((await call(env,'/api/preferences','PATCH',{scrollSpeed:55,swipeSpeed:110},token)).status,200);
+ assert.deepEqual((await call(env,'/api/preferences','GET',undefined,token)).data.preferences,{scrollSpeed:55,swipeSpeed:110});
+ assert.equal((await call(env,'/api/preferences','PATCH',{scrollSpeed:22},token)).status,400);
+ assert.equal((await call(env,'/api/preferences','PATCH',{swipeSpeed:61},token)).status,400);
+});
 test('concurrent changes to different settings survive CAS conflicts',async()=>{
  const env=await fixture(),a=await signIn(env),b=await signIn(env);
  const results=await Promise.all([call(env,'/api/preferences','PATCH',{font:'mono'},a),call(env,'/api/preferences','PATCH',{theme:'midnight'},b)]);assert(results.every(r=>r.status===200));
