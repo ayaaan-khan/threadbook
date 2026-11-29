@@ -657,6 +657,18 @@ body.site-locked dialog#pin-dialog{visibility:visible}
 .breadcrumb-home{position:relative;display:grid;place-items:center;flex:none;width:32px;height:34px;border-radius:8px;background:var(--purple);color:#fff;text-decoration:none;font:600 1.35rem/1 'Oxanium',sans-serif}
 .breadcrumb-home span{position:absolute;right:3px;bottom:0;color:#c2f0cc;font-size:1.1rem}
 @media(max-width:650px){.breadcrumb-home{width:28px;height:31px}.breadcrumb:before{display:none!important;content:none!important}.breadcrumb-label{display:none!important}.reader-menu{top:calc(61px + env(safe-area-inset-top));right:calc(11px + env(safe-area-inset-right));max-height:calc(100dvh - 72px - env(safe-area-inset-top))}}
+
+/* Keep the TeX structure intact and change only the glyph style selected in Comfort. */
+.equation[data-math-font="roman"] .katex .mathnormal{font-family:KaTeX_Main;font-style:normal}
+.equation[data-math-font="italic"] .katex .mathnormal{font-family:KaTeX_Math;font-style:italic}
+.equation[data-math-font="bold"] .katex .mathnormal,.equation[data-math-font="bold"] .katex .mathrm{font-weight:700}
+.equation[data-math-font="sans"] .katex .mathnormal,.equation[data-math-font="sans"] .katex .mathrm{font-family:KaTeX_SansSerif;font-style:normal}
+.equation[data-math-font="mono"] .katex .mathnormal,.equation[data-math-font="mono"] .katex .mathrm{font-family:KaTeX_Typewriter;font-style:normal}
+.math-font-preview[data-math-font="roman"] .katex .mathnormal{font-family:KaTeX_Main;font-style:normal}
+.math-font-preview[data-math-font="italic"] .katex .mathnormal{font-family:KaTeX_Math;font-style:italic}
+.math-font-preview[data-math-font="bold"] .katex .mathnormal,.math-font-preview[data-math-font="bold"] .katex .mathrm{font-weight:700}
+.math-font-preview[data-math-font="sans"] .katex .mathnormal,.math-font-preview[data-math-font="sans"] .katex .mathrm{font-family:KaTeX_SansSerif;font-style:normal}
+.math-font-preview[data-math-font="mono"] .katex .mathnormal,.math-font-preview[data-math-font="mono"] .katex .mathrm{font-family:KaTeX_Typewriter;font-style:normal}
 </style>
   <script>try{const s=JSON.parse(localStorage.getItem('threadbook-v1')||'{}');document.documentElement.dataset.theme=s.appearanceVersion===3&&['light','dark','forest','amber','midnight'].includes(s.theme)?s.theme:'dark';document.documentElement.dataset.font=['retro','square','clear','mono'].includes(s.font)?s.font:'clear';document.documentElement.dataset.motion=s.motion===false?'off':'on'}catch{}</script>
 
@@ -701,7 +713,7 @@ body.site-locked dialog#pin-dialog{visibility:visible}
     </div>
     <h3>Reading size</h3><div class="size-control"><button id="font-minus" aria-label="Decrease reading size">A−</button><span id="font-size-label">18 px</span><button id="font-plus" aria-label="Increase reading size">A+</button></div>
     <label class="toggle-row"><span>Quiet reading<small>Hide the side panels in lessons</small></span><input id="focus-toggle" type="checkbox" role="switch"></label>
-    <h3>Touch reading speed</h3><label class="speed-setting"><span>Auto-scroll <output id="scroll-speed-value">240 px/s</output></span><input id="scroll-speed" type="range" min="20" max="300" step="10" value="240"><small>How fast a held touch moves through a card.</small></label><label class="speed-setting"><span>Swipe speed <output id="swipe-speed-value">120%</output></span><input id="swipe-speed" type="range" min="60" max="160" step="10" value="120"><small>Changes how quickly a swipe advances to the next card.</small></label>
+    <h3>Touch reading speed</h3><label class="speed-setting"><span>Auto-scroll <output id="scroll-speed-value">300 px/s</output></span><input id="scroll-speed" type="range" min="20" max="300" step="10" value="300"><small>How fast a held touch moves through a card.</small></label><label class="speed-setting"><span>Swipe speed <output id="swipe-speed-value">120%</output></span><input id="swipe-speed" type="range" min="60" max="160" step="10" value="120"><small>Changes how quickly a swipe advances to the next card.</small></label>
     <label class="toggle-row"><span>Animated background<small>A slow drift of dots. Respects reduced-motion settings.</small></span><input id="motion-toggle" type="checkbox" role="switch"></label>
     <section class="comfort-sync"><h3>Keep your comfort settings everywhere</h3><p id="sync-status" class="small quiet" aria-live="polite">Sign in with your PIN to sync fonts, themes, and reading settings.</p><div class="backup-actions"><button id="sync-sign-in" class="button secondary">Sign in with PIN</button><button id="sync-sign-out" class="button secondary" hidden>Sign out</button></div>
     <details id="change-pin-section" hidden><summary>Change sign-in PIN</summary><form id="change-pin-form"><label>Current PIN<input id="current-pin" type="tel" inputmode="numeric" pattern="[0-9]{4,8}" minlength="4" maxlength="8" autocomplete="one-time-code" enterkeyhint="go" required></label><label>New PIN<input id="new-pin" type="tel" inputmode="numeric" pattern="[0-9]{4,8}" minlength="4" maxlength="8" autocomplete="new-password" enterkeyhint="go" required></label><button class="button secondary" type="submit">Update PIN</button><p id="change-pin-status" class="small quiet" aria-live="polite"></p></form></details></section>
@@ -3526,7 +3538,7 @@ window.ThreadbookSync=(()=>{
   let data;try{data=await response.json();}catch{throw Error('Sync is temporarily unavailable.');}
   if(!response.ok){const error=Error(data.error||'Sync is temporarily unavailable.');error.status=response.status;throw error;}return data;
  }
- function applyServer(data){if(!Number.isInteger(data.revision)||data.revision<revision)return;revision=data.revision;window.ThreadbookComfort.apply({...ownPrefs(data.preferences),...pending});}
+ function applyServer(data){if(!Number.isInteger(data.revision)||data.revision<revision)return;revision=data.revision;const serverPrefs=ownPrefs(data.preferences);if(Number.isFinite(serverPrefs.scrollSpeed)&&serverPrefs.scrollSpeed<300&&!Object.hasOwn(pending,'scrollSpeed')){pending.scrollSpeed=300;rememberPending();}window.ThreadbookComfort.apply({...serverPrefs,...pending});}
  function schedule(delay=300){clearTimeout(timer);timer=setTimeout(tick,delay);}
  async function tick(){
   if(!token||running||document.visibilityState==='hidden')return;running=true;const version=epoch;let retryDelay=300;
@@ -3591,12 +3603,12 @@ const groupFor = id => GROUPS.find(g=>g.ids.includes(id));
 const lessonFor = id => LESSONS.find(l=>l.id===id);
 const readingTime = l => Math.max(3,Math.ceil(l.body.replace(/<[^>]+>/g,' ').split(/\s+/).length/170));
 let storageAvailable = true;
-let state = {appearanceVersion:3,theme:'dark',font:'clear',mathFont:'roman',motion:true,fontSize:18,focus:false,scrollSpeed:240,swipeSpeed:120,saved:[],completed:[],notes:{},lastLesson:'hashing'};
+let state = {appearanceVersion:3,theme:'dark',font:'clear',mathFont:'roman',motion:true,fontSize:18,focus:false,scrollSpeed:300,swipeSpeed:120,saved:[],completed:[],notes:{},lastLesson:'hashing'};
 try{const saved=JSON.parse(localStorage.getItem('threadbook-v1')||'null');if(saved&&typeof saved==='object'){state={...state,...saved};if(saved.appearanceVersion!==3)state.theme='dark';}}catch{storageAvailable=false;}
 function cleanState(s){
  const valid=xs=>Array.isArray(xs)?[...new Set(xs.filter(id=>!!lessonFor(id)))]:[];
  const notes={};if(s.notes&&typeof s.notes==='object')for(const [k,v] of Object.entries(s.notes))if(lessonFor(k)&&typeof v==='string')notes[k]=v.slice(0,100000);
- return {appearanceVersion:3,theme:['light','dark','forest','amber','midnight'].includes(s.theme)?s.theme:'dark',font:['retro','square','clear','mono'].includes(s.font)?s.font:'clear',mathFont:['classic','normal','roman','italic','bold','sans','mono'].includes(s.mathFont)?s.mathFont:'roman',motion:typeof s.motion==='boolean'?s.motion:true,fontSize:Math.min(24,Math.max(16,Number(s.fontSize)||18)),focus:!!s.focus,scrollSpeed:Math.min(300,Math.max(20,Math.round((Number(s.scrollSpeed)||240)/10)*10)),swipeSpeed:Math.min(160,Math.max(60,Number(s.swipeSpeed)||100)),saved:valid(s.saved),completed:valid(s.completed),notes,lastLesson:lessonFor(s.lastLesson)?s.lastLesson:'hashing'};
+ return {appearanceVersion:3,theme:['light','dark','forest','amber','midnight'].includes(s.theme)?s.theme:'dark',font:['retro','square','clear','mono'].includes(s.font)?s.font:'clear',mathFont:['classic','normal','roman','italic','bold','sans','mono'].includes(s.mathFont)?s.mathFont:'roman',motion:typeof s.motion==='boolean'?s.motion:true,fontSize:Math.min(24,Math.max(16,Number(s.fontSize)||18)),focus:!!s.focus,scrollSpeed:Math.min(300,Math.max(20,Math.round((Number(s.scrollSpeed)||300)/10)*10)),swipeSpeed:Math.min(160,Math.max(60,Number(s.swipeSpeed)||100)),saved:valid(s.saved),completed:valid(s.completed),notes,lastLesson:lessonFor(s.lastLesson)?s.lastLesson:'hashing'};
 }
 state=cleanState(state);
 function persist(){try{localStorage.setItem('threadbook-v1',JSON.stringify(state));storageAvailable=true;}catch{storageAvailable=false;toast('Browser storage is unavailable. Export a backup to keep your changes.');}}
@@ -3652,9 +3664,8 @@ function equationTex(source){
  }
  return out;
 }
-function mathStyleTex(latex,style=state.mathFont){const command={normal:'mathnormal',roman:'mathrm',italic:'mathit',bold:'mathbf',sans:'mathsf',mono:'mathtt'}[style];return command?`\\${command}{${latex}}`:latex;}
-function renderMathFontSample(){const el=$('#math-font-sample');if(!el||!window.katex)return;const latex='3x^2\\in R\\subset Q';el.dataset.latex=latex;el.dataset.typeset='true';try{el.innerHTML=window.katex.renderToString(mathStyleTex(latex),{displayMode:true,throwOnError:false,strict:'ignore'});}catch{el.textContent='3x² ∈ R ⊂ Q';}}
-function typesetEquations(root,force=false){if(!window.katex)return;root.querySelectorAll('.equation').forEach(el=>{if(el.dataset.typeset==='true'&&!force)return;try{const latex=el.dataset.latex||equationTex(el.textContent);el.dataset.latex=latex;el.innerHTML=window.katex.renderToString(mathStyleTex(latex),{displayMode:true,throwOnError:false,strict:'ignore',output:'htmlAndMathml'});el.dataset.typeset='true';}catch{el.dataset.typeset='fallback';el.textContent=el.textContent.replace(/\\(?:operatorname|mathrm|mathbb|mathbf|mathsf|mathtt|frac)\s*\{([^{}]*)\}/g,'$1').replace(/\\(?:in|subset|cup|cap|times|cdot|leq|geq|approx)\b/g,' ');}});}
+function renderMathFontSample(){const el=$('#math-font-sample');if(!el||!window.katex)return;const latex='3x^2\\in R\\subset Q';el.dataset.latex=latex;el.dataset.mathFont=state.mathFont;el.dataset.typeset='true';try{el.innerHTML=window.katex.renderToString(latex,{displayMode:true,throwOnError:true,strict:'ignore'});}catch{el.textContent='3x² ∈ R ⊂ Q';}}
+function typesetEquations(root,force=false){if(!window.katex)return;root.querySelectorAll('.equation').forEach(el=>{if(el.dataset.typeset==='true'&&!force)return;const source=el.textContent;try{const latex=el.dataset.latex||equationTex(source);el.dataset.latex=latex;el.dataset.mathFont=state.mathFont;el.innerHTML=window.katex.renderToString(latex,{displayMode:true,throwOnError:true,strict:'ignore',output:'htmlAndMathml'});el.dataset.typeset='true';}catch{el.dataset.typeset='fallback';el.dataset.mathFont=state.mathFont;el.textContent=source;}});}
 function problemSlideHTML(problem){
  const marks=problemMarks(problem);
  return `<div class="reader-card"><div class="reader-kicker">SOLVED EXAM PROBLEM · ${problem.id} · ${marks} MARKS · ABOUT ${marks*2} MIN</div><h1>${problem.title}</h1><div class="exam-statement">${problem.statement}</div><ol class="exam-parts">${problem.parts.map((part,i)=>`<li><span class="part-letter">(${String.fromCharCode(97+i)})</span><p>${part.ask}</p><span class="part-marks">${part.marks} ${part.marks===1?'mark':'marks'}</span></li>`).join('')}</ol><details class="exam-hint"><summary>A hint, if you need one</summary><p>${problem.hint}</p></details><details class="exam-solution"><summary><span>Read the full worked solution</span><small>Reasoning for every part</small></summary><div class="exam-solution-body">${problem.parts.map((part,i)=>`<section class="solution-part"><h2>Part (${String.fromCharCode(97+i)}) <span>${part.marks} ${part.marks===1?'mark':'marks'}</span></h2>${part.solution}</section>`).join('')}<aside class="exam-pitfall"><strong>A mistake to watch for</strong><p>${problem.pitfall}</p></aside><div class="exam-references"><h3>Background references</h3>${problem.refs.map(r=>`<a href="${r.url}" target="_blank" rel="noopener noreferrer">${r.title}</a>`).join('')}</div></div></details></div>`;
@@ -3684,7 +3695,7 @@ function makeReadingCarousel(body,lesson,index,done,saved){
  const setActive=(n,animate=true)=>{const next=Math.max(0,Math.min(cards.length-1,n));if(next!==active){cards[active].scrollTop=0;active=next;}placeCards(animate);progressBar.style.width=`${(active+1)/cards.length*100}%`;menuButton.dataset.position=`${active+1} / ${cards.length}`;};
  cards.forEach((card,i)=>{card.style.transform=`translate3d(0,${i*100}%,0)`;card.inert=i!==0;});progressBar.style.width=`${100/cards.length}%`;menuButton.dataset.position=`1 / ${cards.length}`;
  const stopScroll=()=>{cancelAnimationFrame(raf);raf=0;};
- const scrollFrame=()=>{if(!session?.scrolling)return;const now=performance.now(),dt=Math.min(45,now-lastFrame);lastFrame=now;cards[active].scrollTop+=holdDirection*(state.scrollSpeed||240)*dt/1000;raf=requestAnimationFrame(scrollFrame);};
+ const scrollFrame=()=>{if(!session?.scrolling)return;const now=performance.now(),dt=Math.min(45,now-lastFrame);lastFrame=now;cards[active].scrollTop+=holdDirection*(state.scrollSpeed||300)*dt/1000;raf=requestAnimationFrame(scrollFrame);};
  const beginScroll=direction=>{if(!session)return;session.scrolling=true;holdDirection=direction;lastFrame=performance.now();raf=requestAnimationFrame(scrollFrame);};
  const suppressTargetClick=target=>{suppressClick=true;suppressClickTarget=target;suppressClickUntil=performance.now()+450;clearTimeout(suppressTimer);suppressTimer=setTimeout(()=>{suppressClick=false;suppressClickTarget=null;},500);};
  const dragCards=dy=>{const height=track.clientHeight||window.innerHeight,direction=dy<0?1:-1,neighbor=active+direction;cards.forEach((card,i)=>{card.style.transitionDuration='0ms';card.inert=i!==active;const y=i===active?dy:i===neighbor?(i-active)*height+dy:(i-active)*height;card.style.transform=`translate3d(0,${y}px,0)`;});};
