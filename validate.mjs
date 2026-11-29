@@ -9,7 +9,7 @@ const data=vm.runInNewContext(modelCode+';({LESSONS,GLOSSARY,EXAM_PROBLEMS,COURS
 const ids=new Set(data.LESSONS.map(l=>l.id));
 assert.equal(ids.size,data.LESSONS.length,'Unique lesson IDs');
 assert.equal(ids.size,44,'Complete current syllabus: 44 lessons');
-assert.equal(data.EXAM_PROBLEMS.length,105,'Complete worked-problem set');
+assert.equal(data.EXAM_PROBLEMS.length,106,'Complete worked-problem set');
 assert.equal(data.COURSE_SECTIONS.length,2);
 const mapped=data.GROUPS.flatMap(g=>g.ids);
 assert.equal(new Set(mapped).size,mapped.length,'Each lesson has one canonical place');
