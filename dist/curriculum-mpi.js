@@ -217,3 +217,96 @@ Object.assign(GLOSSARY,{
  'torus topology':['Torus topology','A mesh with periodic wraparound links. A one-dimensional torus is a ring; higher-dimensional tori connect opposite edges along each coordinate dimension.','mpi-patterns'],
  'mesh topology':['Mesh topology','Ranks are arranged in a grid with neighbor links between adjacent coordinates. A two-dimensional mesh can gather across rows and then along a column.','mpi-patterns']
 });
+
+const MPI_RING_GATHER=`#include <mpi.h>
+#include <stdlib.h>
+#include <string.h>
+
+void ring_chain_gather(const long long *local, long long *root_result,
+                       int count, MPI_Comm ring) {
+    int rank, size;
+    MPI_Comm_rank(ring, &rank);
+    MPI_Comm_size(ring, &size);
+    long long *partial = malloc((size_t)size * count * sizeof *partial);
+    if (size == 1) {
+        memcpy(root_result, local, (size_t)count * sizeof *local);
+    } else if (rank == size - 1) {
+        memcpy(partial + (size_t)rank * count, local,
+               (size_t)count * sizeof *local);
+        MPI_Send(partial + (size_t)rank * count, count, MPI_LONG_LONG_INT,
+                 rank - 1, 94, ring);
+    } else if (rank > 0) {
+        int received = (size - rank - 1) * count;
+        MPI_Recv(partial + (size_t)(rank + 1) * count, received,
+                 MPI_LONG_LONG_INT, rank + 1, 94, ring, MPI_STATUS_IGNORE);
+        memcpy(partial + (size_t)rank * count, local,
+               (size_t)count * sizeof *local);
+        MPI_Send(partial + (size_t)rank * count, (size - rank) * count,
+                 MPI_LONG_LONG_INT, rank - 1, 94, ring);
+    } else {
+        if (size > 1)
+            MPI_Recv(partial + count, (size - 1) * count,
+                     MPI_LONG_LONG_INT, 1, 94, ring, MPI_STATUS_IGNORE);
+        memcpy(partial, local, (size_t)count * sizeof *local);
+        memcpy(root_result, partial,
+               (size_t)size * count * sizeof *partial);
+    }
+    free(partial);
+}`;
+const MPI_HYPERCUBE_ALLREDUCE=`#include <mpi.h>
+#include <stdlib.h>
+
+void hypercube_sum(long long *values, int count, MPI_Comm cube) {
+    int rank, size;
+    MPI_Comm_rank(cube, &rank);
+    MPI_Comm_size(cube, &size);
+    long long *incoming = malloc((size_t)count * sizeof *incoming);
+    for (int mask = 1; mask < size; mask <<= 1) {
+        int partner = rank ^ mask;
+        MPI_Sendrecv(values, count, MPI_LONG_LONG_INT, partner, 95,
+                     incoming, count, MPI_LONG_LONG_INT, partner, 95,
+                     cube, MPI_STATUS_IGNORE);
+        for (int i = 0; i < count; ++i) values[i] += incoming[i];
+    }
+    free(incoming);
+}`;
+const MPI_MESH_BCAST=`#include <mpi.h>
+
+void mesh_broadcast(long long *values, int count, int rows, int cols,
+                    MPI_Comm parent) {
+    int dims[2] = {rows, cols}, periods[2] = {0, 0};
+    int rank, coords[2];
+    MPI_Comm mesh, row_comm, col_comm;
+    MPI_Cart_create(parent, 2, dims, periods, 0, &mesh);
+    MPI_Comm_rank(mesh, &rank);
+    MPI_Cart_coords(mesh, rank, 2, coords);
+    MPI_Comm_split(mesh, coords[0], coords[1], &row_comm);
+    MPI_Comm_split(mesh, coords[1], coords[0], &col_comm);
+    if (coords[0] == 0)
+        MPI_Bcast(values, count, MPI_LONG_LONG_INT, 0, row_comm);
+    MPI_Bcast(values, count, MPI_LONG_LONG_INT, 0, col_comm);
+    MPI_Comm_free(&col_comm);
+    MPI_Comm_free(&row_comm);
+    MPI_Comm_free(&mesh);
+}`;
+LESSONS.find(l=>l.id==='mpi-patterns').body +=
+h('More topology-matched collective schedules')+
+p('The best schedule depends on whether the result belongs at one root, everywhere, or in distributed segments. A chain can aggregate to one ring root; recursive doubling combines equal-sized vectors across hypercube dimensions; a mesh broadcast can move data first across one coordinate, then the other. These are understandable reference implementations under stated assumptions, not promises about which algorithm a production MPI library will select.')+
+h('Gather on a ring when only one rank needs the result')+
+p('A root-only gather on the ring can fold adjacent rank intervals toward rank zero. Rank P−1 starts with its own block and sends it to P−2. Each rank appends its own block before forwarding the growing interval to its left neighbor. Rank zero receives [A1,…,A(P−1)], places A0 first, and gets the complete rank-ordered result. Unlike ring all-gather, intermediate ranks do not retain everyone’s data after forwarding. The path is intentionally simple: the largest message crosses the final links, so its total forwarded volume can be quadratic in P. A balanced tree can reduce that bottleneck when the topology allows suitable routes.')+
+worked('With four ranks and one item each, trace the ring gather toward root 0.', ['Rank 3 sends [A3] to rank 2. Rank 2 prepends its own contribution and sends [A2,A3] to rank 1.','Rank 1 prepends A1 and sends [A1,A2,A3] to rank 0.','Rank 0 places A0 first.'], 'The root receives [A0,A1,A2,A3]. The chain uses three message hops and transmits 1+2+3=6 items in total, versus three items in the final receive. This is a useful topology exercise, not the lowest-traffic gather.')+
+h('Reduce across hypercube dimensions')+
+p('In a d-dimensional hypercube with P=2ᵈ ranks, rank r has a neighbor r XOR 2ᵏ in dimension k. For an elementwise sum, each rank exchanges its current partial vector with that neighbor and adds the received vector. In round k, each value already represents a group of 2ᵏ ranks; pairing the groups doubles the represented set. After d rounds every rank has the sum. Each rank sends one count-element vector per dimension, so the schedule has log₂P rounds and O(count·log P) sent items per rank. The communicator size must be a power of two and rank numbering must match the hypercube coordinates.')+
+worked('For four ranks holding scalar values 1, 2, 3, and 4, list the hypercube sum rounds.', ['Mask 1 pairs (0,1) and (2,3), producing partial sums 3 and 7 at both members of each pair.','Mask 2 pairs the two groups, so every rank combines 3 and 7.'], 'Every rank ends with 10 after log₂4=2 exchanges. For vectors, the same partner schedule adds corresponding entries. The operation here is sum; other operations need their associativity and ordering rules stated.')+
+h('Broadcast across the two mesh coordinates')+
+p('For a nonperiodic R×C mesh with source at (0,0), first broadcast along row zero so every rank (0,c) has the value. Then each column broadcasts from its row-zero member to the remaining rows. Creating row and column communicators from Cartesian coordinates keeps each phase on one logical mesh dimension. Every rank joins the broadcast on its own column communicator; only row-zero ranks join the first phase on row zero. The critical path follows two dimensions rather than a single path through all R×C ranks.')+
+codeVariants([
+ {label:'C/MPI · ring chain gather',code:MPI_RING_GATHER,explanation:'The ring ranks are ordered 0,…,P−1 around the ring and root is rank 0. The code sends each growing contiguous interval leftward; receives match the next rank to the right, so the blocking chain has no cycle. Every rank allocates a full-size temporary buffer for clarity, although a memory-optimized version can allocate only the interval it forwards. Counts such as `(size-rank)*count` must fit MPI’s count type. Use MPI_Gather in ordinary application code unless this schedule is specifically being studied.'},
+ {label:'C/MPI · hypercube sum all-reduce',code:MPI_HYPERCUBE_ALLREDUCE,explanation:'The communicator has exactly P=2^d ranks with binary-coordinate rank IDs, and every rank begins with a count-element contribution vector. XOR with each power of two selects one neighbor dimension. Each pair exchanges disjoint partial sums and both add the other group’s contribution. At completion every rank holds the full elementwise sum. The code assumes addition does not overflow and the count allocation succeeds; it is not valid unchanged for arbitrary non-power-of-two sizes.'},
+ {label:'C/MPI · 2-D mesh broadcast',code:MPI_MESH_BCAST,explanation:'The Cartesian communicator has exactly rows×cols ranks, no periodic boundaries, and reorder disabled, so rank zero is coordinate (0,0). Row communicators are ordered by column and column communicators by row. The first phase runs only among row-zero ranks; the second runs in every column, rooted at its row-zero member. All ranks must call the collectives in their communicator in the same order. MPI_Bcast may itself use a tuned tree within each row or column.'}
+]);
+LESSONS.find(l=>l.id==='mpi-patterns').sources.push({title:'Open MPI · MPI_Allreduce',url:'https://docs.open-mpi.org/en/v5.0.x/man-openmpi/man3/MPI_Allreduce.3.html'},{title:'Open MPI · MPI_Bcast',url:'https://docs.open-mpi.org/en/v5.0.x/man-openmpi/man3/MPI_Bcast.3.html'});
+Object.assign(GLOSSARY,{
+ 'recursive doubling':['Recursive doubling','A communication schedule where each round exchanges a partial result with a partner at a power-of-two distance. Each round doubles the number of ranks represented by the partial result.','mpi-patterns'],
+ 'collective algorithm':['Collective algorithm','A schedule of point-to-point or collective communication that realizes an operation such as gather, broadcast, or all-reduce. Different schedules trade message rounds, traffic, and storage.','mpi-patterns']
+});
