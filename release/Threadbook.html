@@ -2088,6 +2088,12 @@ lessonForPractice('probing').body += `<section class="reasoning-bridge">`+h('Why
  'memoization':['Memoization','Remembering a function’s result for each state so repeated calls reuse it. It turns recursive evaluation into dynamic programming when the states and dependencies are suitable.','dynamic-programming']
  });
 
+ Object.assign(GLOSSARY,{
+ 'min heap':['Min-heap','A complete binary tree where every parent key is no larger than either child. Therefore the minimum key is at the root, but the remaining keys are not globally sorted.','trees'],
+ 'heapify':['Heapify','Restore the heap property by moving one key down or up the tree. Bottom-up construction sifts internal nodes down and takes linear total time.','trees'],
+ 'Binary exponentiation':['Binary exponentiation','Compute a power by recursively squaring a half-power and handling an odd exponent with one extra factor. It uses logarithmically many multiplications under a unit-cost multiplication model.','recurrences']
+ });
+
  add('lists','The order of items need not be their order in memory.','Lists & representations','Separate the sequence you promise from the links or slots that implement it.',
  p(`A shopping list promises an order: first rice, then milk, then tea. It does not promise adjacent memory locations. That distinction separates an ${term('ADT')} from a representation. A list interface might offer get(i), insert(i,x), remove(i), and length. Define positions from zero: a list of n elements permits access at 0 through n−1 and insertion at 0 through n. An invalid position must report an error rather than reading arbitrary storage.`)+
  p(`A contiguous array places elements together. If the first element starts at byte address B and each element occupies s bytes, position i begins at B+i×s. With fixed-size machine words, access is constant work. Inserting at position i shifts n−i existing elements right to preserve their order; deleting shifts the later elements left. Spare capacity removes some allocations, but does not remove these shifts.`)+
@@ -2540,6 +2546,67 @@ lessonForPractice('probing').body += `<section class="reasoning-bridge">`+h('Why
  [3,'Explain what the actions compute and what must be recomputed after failure.',p('cache marks R for persistence; count triggers the first materialization and returns 10,000. After the failure, collect can reuse the three surviving cached partitions but must recompute the missing partition from R’s lineage and its required parent data. Under the stated deterministic/stable-input model it recovers the same 9700 records. If dependencies themselves need a shuffle or reread, recovery includes that work; the row counts alone do not give an exact recovery time.')],
  [3,'Why is sending an external notification inside map unsafe, and what does a safer design require?',p('A retried or recomputed map task can execute again even when its logical output is unchanged. An external notification in that map may therefore be sent twice. Determinism of returned values does not deduplicate side effects. Keep transformations free of external side effects where possible; otherwise use a durable idempotent sink keyed by a stable event identifier and define commit/deduplication semantics. Caching is neither durable output nor a guarantee of exactly-once external effects.')]
  ],'Separate logical data size, largest-task size, cache residency and recovery dependencies.','Caching can save repeated work but lost blocks still need recovery; a cached map is not a one-time side-effect mechanism.');
+LESSONS.find(l=>l.id==='stacks-queues').body +=
+h('A circular queue needs an unambiguous full rule')+
+p('With 1-based indices 1…n and rear storing the last live item, take front=1, rear=n, size=n. The full-capacity queue has wrapped through every slot, but the plain test rear+1==front says n+1==1, which is false. In this representation the robust full test is size==n; the next enqueue position is rear%n+1. A different, common one-unused-slot representation calls its tail the next free slot (not the last item): empty when head==tail, full when tail%n+1==head, with usable capacity n−1. State which convention is in use; do not mix its indices.')+
+code('enqueue(x):\n    if size == n: return FULL\n    if size == 0: front = 1\n    else: rear = rear % n + 1\n    Q[rear] = x\n    size = size + 1\n    return OK','PSEUDOCODE · count-based 1-based ring')+
+p('The empty case needs care because there is not yet a meaningful last element. A common alternative keeps front as the next removal slot and writes at `(front+size) mod n` with zero-based indices. Whichever convention you choose, state the invariant and test empty, one item, wrapped, and full cases.');
+
+LESSONS.find(l=>l.id==='recurrences').body +=
+h('A power can shrink its exponent by half')+
+p(`The direct recurrence ${term('recurrence')} for repeated multiplication is T(n)=T(n−1)+Θ(1), so it takes Θ(n) multiplications. ${term('Binary exponentiation')} computes half=power(m,⌊n/2⌋), then returns half² for even n or m×half² for odd n. Its recurrence is T(n)=T(⌊n/2⌋)+Θ(1)=Θ(log n). The base case n=0 returns 1, including when m=0.`)+
+code('power(m, n):\n    if n == 0: return 1\n    half = power(m, floor(n/2))\n    if n is even: return half * half\n    return m * half * half','PSEUDOCODE')+
+p('If multiplication is assumed constant-time, growing the exponent from 100 to 10,000 makes the direct algorithm about 100 times slower: roughly 100 μs when the 100-exponent run took 1 μs. The halving method uses about 8 recursive calls at 100 and 15 at 10,000, so the same simple model predicts about 15/8≈1.9 μs. These timing ratios rely on the exam’s unit-cost multiplication assumption; large integer multiplication itself becomes more expensive as the result grows.');
+
+LESSONS.find(l=>l.id==='trees').body +=
+h('A heap is ordered, but not sorted')+
+p(`A ${term('min heap')} is a complete binary tree in which each parent key is less than or equal to its children. The root is a minimum; siblings and nodes in different subtrees need not be ordered. For the keys 9,27,50,15,2,21,36, one valid bottom-up ${term('heapify')} result in array order is [2,9,21,15,27,50,36]. Many valid heaps can contain the same keys.`)+
+h('Use the heap property to prune a threshold search')+
+p('To report every heap key strictly less than k in a min-heap, inspect the root. If a node is null or its key is at least k, stop below it: every descendant is at least that node and cannot qualify. Otherwise emit its key and recursively inspect both children. If r keys qualify, this visits at most the r qualifying nodes plus their child boundaries, O(r+1) time and O(h+1) recursion space. When r>0 this is often written O(r); when r=0, one root comparison still takes constant time.');
+
+LESSONS.find(l=>l.id==='search-trees').body +=
+h('Print all keys in sorted order')+
+p('The binary-search-tree invariant says every key in the left subtree is smaller than the node and every key in its right subtree is larger. Inorder traversal therefore emits all keys in ascending order: recursively print the left subtree, print this key, then recursively print the right subtree. The parent pointer is not needed for the recursive version.')+
+code('printKeys(u):\n    if u == null: return\n    printKeys(u.leftChild)\n    print(u.key)\n    printKeys(u.rightChild)','PSEUDOCODE')+
+p('Every node is visited and printed once, so the running time is Θ(n), even if the BST is badly skewed. The recursive call stack uses O(h+1) space, where h is tree height; balance is not required for the time bound of a full traversal.');
+
+problem('ADS-33','stacks-queues','Repair a circular queue’s full test and enqueue',
+p('An array Q[1…n] stores a circular FIFO queue. front is the first live item and rear is the last. A proposal says the queue is full when rear+1=front. Indices wrap from n back to 1. Compare a full-capacity design with an explicit size counter to the alternative one-unused-slot convention, whose tail denotes the next free slot.'),[
+[1,'Give a state where the proposed condition fails to recognize a full queue.',p('Take n=5 with front=1, rear=5, and size=5 in the full-capacity representation where rear is the last live item. Every slot is occupied, but rear+1=6 is not front=1 because the proposal forgot wraparound.')],
+[2,'Give a robust full condition for the stated front/rear meaning, and contrast the one-unused-slot alternative.',p('Keep an explicit size counter: full exactly when size==n and empty when size==0. This supports all n slots and preserves rear as the last live element. A head/tail representation can instead reserve one slot, but then tail must mean the next free slot; it is empty when head==tail and full when (tail mod n)+1==head, with capacity n−1.')],
+[3,'Give robust enqueue pseudocode that uses all n cells.',code('enqueue(x):\n    if size == n: return FULL\n    if size == 0:\n        front = rear = 1\n    else:\n        rear = rear % n + 1\n    Q[rear] = x\n    size = size + 1\n    return OK','PSEUDOCODE')+p('With this explicit-count design, empty is size==0 and full is size==n. The first insertion initializes both endpoints; later insertions advance rear circularly. Do not increment size when the operation fails.')],
+[2,'Why are rear and front alone insufficient to distinguish full from empty if both point to the same next position?',p('With front=first item and rear=last item, a full ring can have front=1,rear=n; after removing all n items, front wraps back to 1 while rear may remain n. The same index pair can therefore describe full and empty states. Add a size counter or full flag, or use a different head/next-free-tail convention that reserves one slot.')]
+], 'Define the wraparound function first, and choose either a reserved slot or explicit count.', 'Do not mix the full test from a one-unused-slot ring with an implementation that stores all n items.');
+
+problem('ADS-34','recurrences','Compare linear and halving exponentiation',
+p('Assume integer multiplication takes Θ(1) time, as stipulated in this problem. For n≥0, compare a recursive algorithm that multiplies by m and decreases n by one with one that recursively computes power(m,floor(n/2)) once, then squares the result and multiplies by m only when n is odd.'),[
+[2,'Write and solve the recurrence for each method.',p('The direct method has T₁(0)=Θ(1), T₁(n)=T₁(n−1)+Θ(1), so T₁(n)=Θ(n). The halving method has T₂(0)=Θ(1), T₂(n)=T₂(floor(n/2))+Θ(1), so T₂(n)=Θ(log(n+1)). It makes one recursive call per level.')],
+[2,'If power1(m,100) takes 1 μs, estimate power1(m,10,000).',p('The exponent and therefore the number of constant-cost recursive steps grows by a factor of 10,000/100=100. The estimate is about 100 μs, under the constant-multiplication assumption.')],
+[2,'If power2(m,100) takes 1 μs, estimate power2(m,10,000) using recursive-call counts.',p('With integer halving, 100 reaches zero in 7 recursive reductions (8 calls including the base case); 10,000 takes 14 reductions (15 calls). Scale by 15/8 to estimate about 1.9 μs. Big-O alone does not predict exact time; this estimate assumes similar constant overhead per call.')],
+[2,'State two assumptions that could invalidate these timing estimates for real integers.',p('If results are arbitrary-precision integers, multiplication is not constant-time: operand length grows with n and m. Also, recursion overhead, compiler optimization, memory effects, and fixed timing overhead are ignored. The paper explicitly stipulates constant-time multiplication to isolate the algorithmic step count.')]
+], 'Count recursive levels separately from the number of multiplications per level.', 'Do not apply the linear method’s 100-fold ratio to a logarithmic-depth algorithm.');
+
+problem('ADS-35','trees','Build a min-heap and report keys below a threshold',
+p('Insert keys 9,27,50,15,2,21,36 into a min-heap. A min-heap is a complete binary tree and each parent key is no greater than its children. You may use any valid heap arrangement. Then report every key strictly less than 25.'),[
+[2,'State the heap property and give one valid array representation.',p('Every parent key is ≤ each child key; the root is therefore a minimum, but there is no ordering requirement between siblings. One valid bottom-up heap is [2,9,21,15,27,50,36]. Its parent-child pairs satisfy 2≤9,21; 9≤15,27; and 21≤50,36.')],
+[2,'Give an algorithm that reports all keys below k without visiting every node.',code('report(u, k):\n    if u == null or u.key >= k: return\n    emit(u.key)\n    report(u.left, k)\n    report(u.right, k)','PSEUDOCODE')+p('For k=25, this reports 2,9,15,21. The subtree rooted at 27 and the subtrees rooted at 50 and 36 are pruned as soon as their parents are at least 25.')],
+[2,'If r keys qualify, derive the running time and name the auxiliary space.',p('Each qualifying node is visited once and exposes at most two child pointers, so at most 2r boundary checks are added. Time is O(r+1), conventionally O(r) when r>0. If no key qualifies, one root check is still O(1). Recursive space is O(h+1), with h the heap height, at most O(log n) for a complete heap.')]
+], 'A min-heap orders each parent against descendants through the path, not unrelated nodes.', 'Do not prune a max-heap with the min-heap rule; the direction of its invariant changes the argument.');
+
+problem('ADS-36','search-trees','Print a BST’s keys in ascending order',
+p('Each BST node has key, leftChild, rightChild, and parent fields. All keys are distinct. Complete PrintKeys so that it prints every key in sorted order and runs in O(n) time for n nodes.'),[
+[3,'Give correct pseudocode and explain why it is sorted.',code('PrintKeys(u):\n    if u == null: return\n    PrintKeys(u.leftChild)\n    print(u.key)\n    PrintKeys(u.rightChild)','PSEUDOCODE')+p('The BST invariant places every left-subtree key below u.key and every right-subtree key above it. By induction, each recursive call prints its own subtree in sorted order; concatenating left output, u.key, and right output is therefore sorted.')],
+[2,'Prove the time bound and state the extra-space bound for this recursive solution.',p('Each node is entered once, and does constant nonrecursive work, so total time is Θ(n). The call stack follows one root-to-leaf path, using O(h+1) space, where h is tree height. This full traversal remains Θ(n) even in a skewed tree; the recursion space then becomes Θ(n).')],
+[2,'Is the parent pointer required by this solution?',p('No. Recursion already returns to the caller after a subtree finishes. The parent pointer can support a nonrecursive successor traversal, but it is unnecessary for this O(n)-time recursive inorder traversal.')]
+], 'Use inorder order: left subtree, node, right subtree.', 'Preorder or postorder does not generally emit keys in ascending order.');
+
+problem('HT-29','linear','Recover a possible insertion order from a linear-probing table',
+p('A length-10 open-addressing table uses h(k)=k mod 10 and linear probing, with indices 0…9. After six insertions, its occupied slots are 2:42, 3:23, 4:34, 5:52, 6:46, and 7:33. Which sequence could have produced the table? (i) 46,42,34,52,23,33; (ii) 34,42,23,52,33,46; (iii) 46,34,42,23,52,33; (iv) 42,46,33,23,34,52.'),[
+[3,'Select the possible sequence and trace the placements.',p('Choice (iii) works. 46 hashes to 6 and occupies 6; 34 hashes to 4 and occupies 4; 42 hashes to 2 and occupies 2; 23 hashes to 3 and occupies 3. Then 52 hashes to 2 and probes 2,3,4 before occupying 5. Finally 33 hashes to 3 and probes 3,4,5,6 before occupying 7.')],
+[2,'Show why choice (ii) fails even though it contains the same keys.',p('After 34,42,23,52, the table has 4:34, 2:42, 3:23, 5:52. Next 33 starts at 3 and probes 3,4,5,6; because 46 has not yet been inserted, slot 6 is empty and 33 would land at 6. The final insertion 46 would then probe from 6 to 7, reversing the required placements.')],
+[2,'Give the key principle for rejecting other orders.',p('An inserted key must occupy the first never-used slot along its probe sequence at that moment. A later key cannot explain why an earlier insertion skipped a slot that was still empty.')]
+], 'Trace each candidate in order; linear probing never skips the first empty slot it encounters.', 'Checking only final hash remainders misses the occupied-prefix condition created by insertion order.');
+
 })();
 
 // Original teaching material and practice questions inspired by DS221 lecture topics.
@@ -2549,6 +2616,61 @@ const PC_OMP = {title:'OpenMP 5.2 · Parallel regions',url:'https://www.openmp.o
 const PC_RED = {title:'OpenMP 5.2 · Reduction semantics',url:'https://www.openmp.org/spec-html/5.2/openmpsu52.html'};
 const PC_SYNC = {title:'NVIDIA CUDA 13.2.2 · Synchronization intrinsics',url:'https://docs.nvidia.com/cuda/archive/13.2.2/cuda-programming-guide/05-appendices/cpp-language-extensions.html#synchronization-intrinsics'};
 const PC_CUDA = {title:'NVIDIA · CUDA C++ programming, kernels and memory',url:'https://docs.nvidia.com/cuda/cuda-programming-guide/02-basics/intro-to-cuda-cpp.html'};
+const CUDA_BITONIC_1024 = `#include <cuda_runtime.h>
+#include <stdio.h>
+#include <stdlib.h>
+
+#define N 1024
+#define T 256
+#define CUDA_OK(call) do { \\
+    cudaError_t e = (call); \\
+    if (e != cudaSuccess) { \\
+        fprintf(stderr, "%s\\n", cudaGetErrorString(e)); \\
+        exit(EXIT_FAILURE); \\
+    } \\
+} while (0)
+
+__global__ void sort1024(int *d) {
+    __shared__ int s[N];
+    int t = threadIdx.x;
+    for (int i = t; i < N; i += blockDim.x) s[i] = d[i];
+    __syncthreads();
+    for (int k = 2; k <= N; k <<= 1) {
+        for (int j = k >> 1; j > 0; j >>= 1) {
+            for (int i = t; i < N; i += blockDim.x) {
+                int q = i ^ j;
+                if (q > i) {
+                    bool up = (i & k) == 0;
+                    if ((up && s[i] > s[q]) || (!up && s[i] < s[q])) {
+                        int x = s[i]; s[i] = s[q]; s[q] = x;
+                    }
+                }
+            }
+            __syncthreads();
+        }
+    }
+    for (int i = t; i < N; i += blockDim.x) d[i] = s[i];
+}
+
+int main(void) {
+    int h[N];
+    for (int i = 0; i < N; ++i) h[i] = (i * 37) % N - N / 2;
+    cudaDeviceProp prop;
+    CUDA_OK(cudaGetDeviceProperties(&prop, 0));
+    if (prop.maxThreadsPerBlock < T || prop.sharedMemPerBlock < N*sizeof(int))
+        return EXIT_FAILURE;
+    int *d = NULL;
+    CUDA_OK(cudaMalloc((void **)&d, N * sizeof *d));
+    CUDA_OK(cudaMemcpy(d, h, N * sizeof *d, cudaMemcpyHostToDevice));
+    sort1024<<<1, T>>>(d);
+    CUDA_OK(cudaGetLastError());
+    CUDA_OK(cudaDeviceSynchronize());
+    CUDA_OK(cudaMemcpy(h, d, N * sizeof *d, cudaMemcpyDeviceToHost));
+    for (int i = 1; i < N; ++i)
+        if (h[i-1] > h[i]) return EXIT_FAILURE;
+    CUDA_OK(cudaFree(d));
+    return 0;
+}`;
 Object.assign(GLOSSARY,{
  'shared memory':['Shared memory','An address space that several threads can access. Shared access still needs rules when operations can conflict.','parallel-architecture'],
  'distributed memory':['Distributed memory','Memory owned by separate processes or nodes. Other processes normally obtain values through communication rather than ordinary loads from that address.','parallel-architecture'],
@@ -2564,6 +2686,9 @@ Object.assign(GLOSSARY,{
  'work':['Work W','Total operations in a parallel algorithm under a stated unit-cost model, adding work across all workers.','decomposition'],
  'span':['Span D','The longest dependent chain of operations in an algorithm. Even unlimited workers cannot finish faster than this chain under its cost model.','decomposition'],
  'efficiency':['Efficiency','Speedup divided by worker count. With speedup 3 on four workers, efficiency is 3/4 or 75%.','decomposition'],
+ 'data replication':['Data replication','Keeping an extra copy of read-mostly data near several workers so they can reuse it locally. Updates to mutable copies require a consistency rule.','decomposition'],
+ 'redundant computation':['Redundant computation','Repeating a cheap calculation at multiple workers to avoid sending its result. It trades extra arithmetic for fewer messages.','decomposition'],
+ 'bitonic sort':['Bitonic sort','A sorting network that repeatedly merges bitonic sequences. For a power-of-two length n, it has log₂(n)(log₂(n)+1)/2 comparator stages.','cuda-memory'],
  'data decomposition':['Data decomposition','Divide the data into pieces and give workers corresponding computations, such as different matrix rows.','decomposition'],
  'task decomposition':['Task decomposition','Divide a computation into activities, such as reading, transforming, and writing data, and identify dependencies between them.','decomposition'],
  'OpenMP':['OpenMP','A programming standard that provides directives and runtime routines for parallel work. These lessons use its CPU shared-memory model.','openmp'],
@@ -2751,6 +2876,27 @@ p('For stream compaction, mark selected elements with 1 and others with 0. An ex
 ];
 LESSONS.push(...PC_LESSONS);
 
+LESSONS.find(l=>l.id==='decomposition').body +=
+h('Sometimes repeating work is cheaper than communicating')+
+p(`Orchestration coordinates who owns each input, when a message is sent, and when workers can continue. A small amount of ${term('data replication')} can simplify that coordination: send a read-only lookup table once, then let every worker reuse its local copy for many iterations. ${term('redundant computation')} makes the same trade with arithmetic: if a tiny deterministic value is cheap to derive, each worker can derive it locally instead of requesting it from another worker.`)+
+worked('Four MPI ranks each need the same 64 KiB read-only table for 1,000,000 lookups. Compare fetching each lookup remotely with replicating the table once.', ['On-demand remote fetching can require up to 1,000,000 request/reply exchanges per rank, depending on the access pattern.','One MPI_Bcast distributes the 64 KiB table once to all ranks; each rank then performs its lookups locally.','The replicated copies use 4×64 KiB = 256 KiB total storage across the four ranks, plus the root copy already present.'], 'Replication is attractive when the table is read often and changes rarely. If it changes, ranks need an update protocol; a stale replica can return a wrong answer. Compare the one-time broadcast and memory cost with repeated message cost, and consider whether the table fits in useful memory.')+
+p('The same reasoning applies to boundary values and small metadata, but replication is not automatically better. A large replicated matrix can waste memory and bandwidth; a one-use table may cost less to fetch once. Recomputing expensive data at every rank can also cost more than communicating it. Include creation and update traffic, not just steady-state reads.');
+
+LESSONS.find(l=>l.id==='prefix').sources.push({title:'MPI Forum · MPI_Exscan',url:'https://www.mpi-forum.org/docs/mpi-4.1/mpi41-report.pdf'},{title:'OpenMP 5.2 · parallel construct',url:'https://www.openmp.org/spec-html/5.2/openmpse57.html'});
+LESSONS.find(l=>l.id==='prefix').body +=
+h('Join thread-level scans with an MPI scan across nodes')+
+p('A hybrid machine has several OpenMP threads sharing memory inside each node and MPI ranks with separate address spaces across nodes. Give each rank one contiguous chunk of the global array. Inside a rank, split its chunk into contiguous thread chunks: each thread computes its chunk total, one thread scans the small array of thread totals, then each thread computes its local prefix and adds its thread offset. The rank total is the sum of its thread totals. An MPI_Exscan of those rank totals gives each rank the sum of all earlier ranks; add that value to each local prefix. Set rank 0’s offset to zero because MPI_Exscan leaves its receive value undefined there.')+
+code('#include <mpi.h>\n#include <omp.h>\n#include <stdlib.h>\n\n/* local[] is this rank’s contiguous input; prefix[] receives local outputs. */\nvoid hybrid_scan(const long long *local, long long *prefix, int local_n,\n                 MPI_Comm comm) {\n    int rank;\n    MPI_Comm_rank(comm, &rank);\n    int capacity = omp_get_max_threads();\n    long long *sum = malloc((size_t)capacity * sizeof *sum);\n    long long *offset = malloc((size_t)capacity * sizeof *offset);\n    long long node_total = 0, node_offset = 0;\n    #pragma omp parallel shared(sum, offset, node_total)\n    {\n        int t = omp_get_thread_num(), nt = omp_get_num_threads();\n        int lo = local_n * t / nt, hi = local_n * (t + 1) / nt;\n        long long x = 0;\n        for (int i = lo; i < hi; ++i) x += local[i];\n        sum[t] = x;\n        #pragma omp barrier\n        #pragma omp single\n        {\n            long long running = 0;\n            for (int j = 0; j < nt; ++j) {\n                offset[j] = running;\n                running += sum[j];\n            }\n            node_total = running;\n        }\n        long long running = offset[t];\n        for (int i = lo; i < hi; ++i) {\n            running += local[i];\n            prefix[i] = running;\n        }\n    }\n    MPI_Exscan(&node_total, &node_offset, 1, MPI_LONG_LONG_INT,\n               MPI_SUM, comm);\n    if (rank == 0) node_offset = 0;\n    #pragma omp parallel for\n    for (int i = 0; i < local_n; ++i) prefix[i] += node_offset;\n    free(offset); free(sum);\n}', 'C/OpenMP + MPI · core scan function')+
+p('For [1,…,16] on two ranks with two threads per rank, rank 0’s chunk total is 36. Rank 1’s local prefixes are [9,19,30,42,55,69,84,100]; Exscan supplies offset 36, so its global prefixes are [45,55,66,78,91,105,120,136]. Each rank sends one scalar to the MPI scan, rather than exchanging every array element.')+
+p('With R ranks, T threads per rank, and P=RT total workers, balanced local work is Θ(N/P) per thread. The sequential scan of T thread totals costs Θ(T) per rank. Under an ideal tree implementation of Exscan, the critical-path communication has Θ(log R) rounds and one scalar per round; the MPI standard specifies the result, not this implementation. Total arithmetic work is Θ(N), and the simple time estimate is Θ(N/P + T + log R), ignoring scheduling, memory bandwidth, and startup constants. Uneven N can use the same count/displacement partition rule used for Scatterv. This function assumes each rank already owns its input chunk and leaves the answer distributed. If rank 0 initially owns the whole input, add Scatterv; if it needs the final whole scan, add Gatherv. State those extra communication costs separately instead of hiding them inside the local scan.');
+
+LESSONS.find(l=>l.id==='cuda-memory').body +=
+h('Sort 1,024 values inside one CUDA block')+
+p(`A bitonic sorting network sorts a power-of-two array through a fixed sequence of compare-exchange stages. For 1,024 values it has 10 outer sizes (2,4,…,1024) and 55 total stages. Keep the array in block ${term('shared GPU memory')}; each stage compares disjoint pairs, then all threads synchronize before the next stage reads the results. This one-block example deliberately uses 256 threads, with each thread handling four array positions, so it does not require a 1,024-thread block.`)+
+code(CUDA_BITONIC_1024, 'CUDA C++ · complete host and device example')+
+p('The `partner > i` test assigns each pair to exactly one lower-index thread; otherwise two threads would race while swapping the same pair. The comparison direction alternates by subsequence so intermediate runs become bitonic, then the final k=1024 pass makes the entire array ascending. Every block thread reaches every barrier. This assumes 1,024 integers fit in shared memory (4 KiB), the block launches successfully, and CUDA calls succeed; production code should check every return status and verify output.')+
+p('There are 55 sequential compare-exchange stages and N/2 comparisons per stage: 28,160 comparisons total. Work is Θ(N log²N), stage depth Θ(log²N), and shared storage Θ(N). One block limits the sort to one block’s resources, so it is a useful exam construction for exactly 1,024 values, not a general scalable sort.');
+
 problem('PC-01','parallel-architecture','Separate a race from a cache-line ownership problem',
 p('Assume a cache-coherent shared-memory CPU with 64-byte cache lines. An array of 8-byte unsigned counters begins at a 64-byte aligned address. Thread 0 alone repeatedly increments counter[0]; thread 1 alone repeatedly increments counter[1]. Counters begin at zero, each thread performs exactly 1,000 increments, unsigned overflow does not occur, and the main thread reads only after joining both threads.'),[
 [3,'Give final values and determine whether these accesses race.',p('Each location has exactly one writer and no concurrent readers in this program. Each writer performs 1,000 sequential increments of its own location, so both counters end at 1,000. The post-join reads occur after completion. Sharing a line does not itself make distinct scalar objects the same memory location, so this ownership pattern has no data race.')],
@@ -2919,6 +3065,28 @@ p('Input records are [9,4,7,2,6,1,8,3]. Keep exactly the even values, preserving
 [4,'Use two four-record blocks: give local flag scans and the second block offset. Explain why block-only scans are insufficient.',p('First-block flags [0,1,0,1] have local exclusive scan [0,0,1,1] and total 2. Second-block flags [1,0,1,0] have local exclusive scan [0,1,1,2] and total 2. The exclusive scan of block totals [2,2] is [0,2]. Add 2 to second-block offsets to get [2,3,3,4]. Without that offset, both blocks would try to write kept records to positions 0 and 1. A block barrier cannot communicate the first block’s total to another block; use an ordered block-total scan and offset phase or another correctly synchronized global algorithm.')]
 ], 'A selected element’s exclusive flag prefix counts selected records strictly before it.', 'The last exclusive prefix alone is not always the output length: add the last flag.');
 
+problem('PC-25','prefix','Build a hybrid OpenMP–MPI prefix sum',
+p('N integers are split into R equal contiguous chunks, one per MPI rank; each rank uses T OpenMP threads. Compute the global inclusive sum prefix. Assume N is divisible by R and each local chunk is divisible by T, sums fit in long long, and local memory accesses take constant time. Rank order matches array order.'),[
+[3,'Describe the work inside one rank before ranks communicate.',p('Divide the local chunk into T contiguous thread chunks. Each thread first sums its own chunk. After a barrier, one thread computes the exclusive prefix of the T thread sums, also recording their total as the rank total. After another barrier, each thread scans its own values and adds its thread offset. Each rank now has correct prefixes within its chunk, but prefixes on ranks after rank 0 still lack earlier ranks’ totals. The function assumes successful allocation, an initialized MPI runtime, and a distributed local input; a complete application adds input distribution and output collection if the caller needs them.')],
+[3,'Name the MPI operation and finish the global scan, including rank 0’s special case.',code('long long rank_offset = 0;\nMPI_Exscan(&node_total, &rank_offset, 1, MPI_LONG_LONG_INT,\n           MPI_SUM, MPI_COMM_WORLD);\nif (rank == 0) rank_offset = 0;\n#pragma omp parallel for\nfor (int i = 0; i < local_n; ++i) local_prefix[i] += rank_offset;')+p('Exscan gives rank r the sum of rank totals with IDs less than r. Its output at rank 0 is undefined, so rank 0 explicitly uses zero. Every rank calls it in the same order. Add the rank offset to each local inclusive prefix to obtain the global inclusive prefix.')],
+[2,'For N=16, R=2, T=2 and input [1,…,16], give rank 1’s final eight outputs and state the work and communication costs.',p('Rank 0’s total is 1+…+8=36. Rank 1’s local prefixes are [9,19,30,42,55,69,84,100]; adding 36 gives [45,55,66,78,91,105,120,136]. Total arithmetic work is Θ(N). Each rank contributes one scalar to an Exscan; under an ideal tree it takes Θ(log R) communication rounds. Per-thread local work is Θ(N/(RT)); the simple critical-path estimate is Θ(N/(RT)+T+log R), excluding runtime and memory-system overhead. The exact collective algorithm is implementation-dependent.')]
+], 'Do the local scan first, then add the exclusive sum of all earlier rank totals.', 'A rank’s local prefix is not global until both its thread offset and its rank offset have been added.');
+
+problem('PC-26','decomposition','Choose replication or communication for a read-mostly table',
+p('Four MPI ranks repeatedly query the same immutable 64 KiB lookup table for 1,000,000 iterations each. The table initially exists on rank 0. A remote query requires one request and one reply; ignore message sizes for this comparison. A broadcast of the table costs one collective invocation. Every rank has enough memory for a local copy.'),[
+[2,'Compare the communication patterns if every lookup is served remotely versus broadcasting one local copy first.',p('Remote service can require 1,000,000 request/reply pairs per rank, up to 4,000,000 pairs total. Broadcasting once sends the 64 KiB table to the other ranks; all later lookups are local. The exact physical number of point-to-point messages used by a broadcast depends on the MPI implementation, but it is one collective call in the program.')],
+[3,'State the memory cost and when this replication is worthwhile.',p('The four ranks store 4×64 KiB=256 KiB of copies in total, including rank 0’s original. Replication is worthwhile when repeated communication avoided is worth the one-time distribution and memory cost. If the table were used once, very large, or memory-constrained, remote access or a partitioned design might be better.')],
+[3,'What correctness issue appears if the table changes during the computation? Give two valid remedies.',p('Ranks can answer from stale versions unless updates are coordinated. Freeze the table for the full query phase, or publish versioned updates and synchronize them before queries that require the new version. Replicating mutable data without a consistency rule can change program results.')],
+[2,'Give a case where recomputing a value is preferable to sending it.',p('If a deterministic value such as a small index-derived coefficient takes a few arithmetic operations to calculate, each rank can calculate it locally instead of requesting it from another rank. This trades redundant computation for fewer messages. It is a poor trade for an expensive result or an input that changes unpredictably.')]
+], 'Count repeated requests, one-time distribution, bytes stored, and the cost of keeping copies current.', 'Replication saves communication only when reuse repays the creation, memory, and update costs.');
+
+problem('PC-27','cuda-memory','Sort 1,024 integers in one CUDA block',
+p('Sort 1,024 arbitrary integers in ascending order on the GPU. Use exactly one thread block, at most 256 threads, and no other block or global synchronization. Shared memory is available for 1,024 integers. Assume CUDA allocation, copies, and launch succeed.'),[
+[3,'Choose a sorting algorithm and explain how 256 threads cover all 1,024 values.',p('Use a bitonic sorting network, which supports a power-of-two length. Each thread handles indices threadIdx.x, threadIdx.x+256, threadIdx.x+512, and threadIdx.x+768. The block first loads all data into a shared array and synchronizes. For k=2,4,…,1024 and j=k/2,k/4,…,1, each index i compares with i XOR j; only the lower index of each pair performs the compare-exchange. Synchronize after every stage.')],
+[3,'Give the host and kernel structure, including the compare direction and data movement.',code(CUDA_BITONIC_1024, 'CUDA C++ · complete host and device solution')+p('Each compare-exchange pair has one writer, and the barrier makes all stage results visible before the next comparisons. The host checks device resources, API results, and the sorted output.')],
+[2,'Count stages, comparator operations, and asymptotic work. Why is this not a general large-array sort?',p('There are log₂(1024)=10 outer sizes and 10+9+…+1=55 stages. Each stage has 1,024/2=512 compare-exchanges, for 28,160 total. Work is Θ(N log²N), depth Θ(log²N), and storage Θ(N). A single block cannot use the rest of the GPU, so this fits the exam’s fixed-size requirement but does not scale to large arrays.')]
+], 'Keep one shared array, give each compare-exchange pair a unique owner, and place a block barrier after each stage.', 'Do not let both partner threads swap the same pair, and do not assume threads within a block synchronize without a barrier.');
+
 // Load after content.js and practice.js, before app.js. Original teaching examples.
 // Course coverage: IISc MPI-1.pdf, PDF pages 6, 15-17, 21, 23-27, 30-31, 36-39.
 const MPI_COURSE = ['IISc · Principles of Message Passing and MPI','https://cds.iisc.ac.in/wp-content/uploads/MPI-1.pdf'];
@@ -2980,6 +3148,12 @@ LESSONS.push(
  code('/* Equal count per peer; send and receive buffers do not overlap. */\nfor (int step = 0; step < size; ++step) {\n    int dst = (rank + step) % size;\n    int src = (rank - step + size) % size;\n    MPI_Sendrecv(sendbuf + dst * count, count, type, dst, 72,\n                 recvbuf + src * count, count, type, src, 72,\n                 comm, MPI_STATUS_IGNORE);\n}')+
  p('The step-zero exchange is the rank’s self block; MPI_Sendrecv handles it when the buffers are distinct. Unequal peer counts need an Alltoallv-style schedule with each pair’s matching send and receive counts. MPI_Alltoall is usually preferable in application code because the library may use a better implementation. The cyclic schedule takes P communication rounds, so it is not automatically fast on every network.')+
  p(`A ${term('virtual process topology')} such as a Cartesian grid or graph communicator can make neighbor calculations clearer. MPI_Cart_create describes logical dimensions and periodic boundaries (a logical torus when every dimension is periodic); MPI_Cart_shift finds coordinate neighbors. MPI does not promise that logical neighbors are physical network neighbors. The lecture’s butterfly schedule is hypercube-like for power-of-two P; it does not present a general torus routing algorithm.`)+
+ h('Gather on a d-dimensional hypercube')+
+ p('Let P=2ᵈ ranks, numbered by d-bit binary IDs, each contribute m items, and choose rank 0 as root. At stage s, groups of 2ˢ ranks have already combined their rank-ordered data. The group root whose low s bits are zero receives the next 2ˢ-rank block from its partner at rank + 2ˢ. A partner whose bit s is one sends its accumulated block to rank − 2ˢ and stops. After d stages, rank 0 holds all P contributions in rank order. This is a hypercube dimension exchange: each stage pairs IDs that differ in one bit.')+
+ worked('Trace the algorithm for four ranks, each holding one item A0, A1, A2 or A3.', ['Stage 0 (mask 1): rank 1 sends A1 to rank 0; rank 3 sends A3 to rank 2. Rank 0 holds [A0,A1], rank 2 holds [A2,A3].','Stage 1 (mask 2): rank 2 sends [A2,A3] to rank 0. Rank 0 now holds [A0,A1,A2,A3].'], 'For P=16, continue with masks 1,2,4,8: four stages. Every receive appends the partner’s consecutive rank interval after the receiver’s current interval.')+
+ code('/* P=2^d; m items/rank; buf has room for P*m items. */\nfor (int mask = 1; mask < P; mask *= 2) {\n    if (rank & mask) {\n        int dst = rank - mask;\n        MPI_Send(buf, m * mask, type, dst, 80, comm);\n        break;\n    }\n    int src = rank + mask;\n    if (src < P)\n        MPI_Recv(buf + m * mask, m * mask, type, src, 80, comm,\n                 MPI_STATUS_IGNORE);\n}', 'C/MPI · teaching algorithm fragment')+
+ p('The teaching fragment assumes equal counts, rank 0 root, a power-of-two communicator, a buffer large enough for the accumulated interval, and message counts that fit the MPI count type. Other roots can be handled by relabeling ranks relative to the root. A general production program should use MPI_Gather or MPI_Gatherv; the library can choose a topology- and size-aware algorithm. Use MPI_LONG_LONG_INT rather than a compiler-specific datatype name when the items are long long integers.')+
+ p('If each rank contributes m items, the root receives m,2m,4m,…,2ᵈ⁻¹m items: d=log₂P rounds and m(P−1) items received on the root’s critical path. Under the Hockney model and an ideal tree with no contention, T≈dα+βm(P−1), where α is message startup and β is transfer cost per item. Since N=mP, the transfer term is Θ(N), while the startup term is Θ(log P). Aggregate traffic across all links is a different measure; do not confuse it with root’s critical path.')+
  h('Combine a vector, then distribute its segments')+
  p(`MPI_Reduce_scatter performs an elementwise reduction of contribution vectors and gives rank r its consecutive segment of length recvcounts[r]. All ranks supply the same recvcounts array; each input contains sum(recvcounts) entries. This ${term('reduce scatter','reduce-scatter')} has no root. A zero output count still requires participation and does not erase that rank’s contribution to the other output segments.`)+
  worked('Two ranks contribute [1,2,3,4] and [10,20,30,40], with counts [1,3].', ['The conceptual elementwise sum is [11,22,33,44].','Rank 0 receives the first one entry; rank 1 receives the following three.'], 'The outputs are [11] and [22,33,44]. This describes the result; an implementation need not first materialize the entire reduced vector at one rank. It differs from splitting each original vector independently.')+
@@ -3010,6 +3184,7 @@ LESSONS.find(l=>l.id==='mpi-patterns').body +=
  p('Private per-rank histograms avoid inter-rank contention on hot bins. With OpenMP threads inside each rank, threads still share memory and can race while incrementing the same local bin: give each thread a private histogram, then add those arrays before the MPI reduction. The network work per epoch is proportional to BINS, while scanning costs proportional to local pixels. If BINS is tiny and batches are small, reduction startup can cost more than counting; reduce less often or use one final reduction. If BINS is enormous and sparse, dense vectors waste bandwidth, so aggregate nonzero bins or partition bin ownership.')+
  p('Nonblocking means the call can return before completion; it does not promise that communication progresses while the CPU computes. The implementation may need periodic MPI_Test calls or an enabled progress mechanism. The algorithm stays correct either way; the overlap only improves time when useful counting work actually runs concurrently with the transfer.')+
  LESSONS.find(l=>l.id==='mpi-patterns').sources.push(...sources(['NPTEL · Application: distributed histogram updation','https://www.youtube.com/watch?v=v8r46ZTmlT4&list=PLp6ek2hDcoNBAyEJmxsOowMYNTKsUmTZ8&index=42'],MPI('MPI_Ireduce'),MPI('MPI_Allreduce')));
+LESSONS.find(l=>l.id==='mpi-patterns').sources.push({title:'IISc · Parallel Architecture and network topologies',url:'https://cds.iisc.ac.in/wp-content/uploads/ParallelArchitecture.pdf'});
 
 problem('MPI-21','mpi-patterns','Design a streaming distributed histogram',
  p('Three ranks process private pixel lists. Use four bins numbered 0 through 3. Rank 0 has [0,1,1], rank 1 has [0,2,2,3,3], and rank 2 has [1,3]. All values are valid, and all counts fit in uint64_t.'),[
@@ -3024,6 +3199,13 @@ problem('MPI-22','mpi-patterns','Trace three collective communication algorithms
  [3,'For the tree broadcast from rank 0, list the senders and receivers in rounds 0, 1, and 2. Why is it not a linear chain?',p('Round 0: 0 sends to 1. Round 1: 0 sends to 2 and 1 sends to 3. Round 2: 0 sends to 4, 1 to 5, 2 to 6, and 3 to 7. A rank forwards only after it has received the value. The informed population doubles by round, giving three rounds rather than seven serial forwards.')],
  [2,'In pairwise all-to-all with four ranks, what does rank 0 send to and receive from at steps 0 through 3?',p('Using dst=(rank+step) mod 4 and src=(rank−step+4) mod 4, rank 0 sends to 0, 1, 2, 3 and receives from 0, 3, 2, 1. After all four matched exchanges, rank 0 has one block from every source. MPI_Sendrecv expresses each safe pairwise exchange; MPI_Alltoall is the usual application-level call.')]
  ],'Write the partner formula first, then evaluate it for each round.','Do not assume the MPI library must use the same internal algorithm as this teaching schedule.',sources(MPI_COURSE,MPI('MPI_Barrier'),MPI('MPI_Bcast'),MPI('MPI_Alltoall'),MPI('MPI_Sendrecv')));
+
+problem('MPI-23','mpi-patterns','Gather rank-ordered data on a hypercube',
+p('P=16 MPI ranks form a four-dimensional hypercube and are numbered 0–15. Every rank contributes m=2 integers in rank order, [r,100+r]. Rank 0 is the root. Use the dimension-by-dimension gather algorithm: at stage s, mask=2^s; a rank with bit s set sends its accumulated block to rank−mask and stops, while a rank with bit s clear receives from rank+mask if that rank exists, appending the block. Assume message counts fit, matching MPI calls complete, and network contention is ignored.'),[
+[3,'Give the partner and message size at each stage on rank 0’s path.',p('Stage s=0: rank 0 receives from rank 1, 2 integers. Stage 1: it receives from rank 2, which has accumulated ranks 2–3, 4 integers. Stage 2: it receives from rank 4, containing ranks 4–7, 8 integers. Stage 3: it receives from rank 8, containing ranks 8–15, 16 integers. Rank 0 keeps its own two integers at the beginning of the buffer.')],
+[3,'Give rank 0’s final buffer and the overall number of rounds and root-received items.',p('The result in rank order is [0,100,1,101,2,102,3,103,…,15,115]. There are four rounds, d=log₂16=4. Rank 0 receives 2+4+8+16=30 items, equal to m(P−1)=2×15. The complete gathered array has mP=32 items, including the root’s original contribution.')],
+[3,'Derive the time under Hockney’s model and generalize to d dimensions.',p('At each root-path round, cost is α plus β times the incoming item count. Thus T=4α+β(2+4+8+16)=4α+30β. For P=2ᵈ ranks with m items each, T=dα+βm(1+2+…+2ᵈ⁻¹)=dα+βm(2ᵈ−1). With N=mP this is dα+βN(1−1/P), under the stated idealized no-contention assumptions. The MPI standard does not require this algorithm; MPI_Gather is the usual application call.')]
+], 'At stage s, the partner contributes one already-gathered interval of 2^s ranks.', 'Counting only d rounds omits the fact that message sizes double at every round.');
 
 problem('MPI-17','mpi-tools','Receive a variable-length result and handle completed work',
  p('In a single-threaded MPI receiver, workers send one message of MPI_INT values each using tag 40. Lengths are at most 1,000,000 and fit int. There are no competing receives. MPI operations succeed and sufficient memory is available. One message from rank 3 contains [6,8,10,12].'),[

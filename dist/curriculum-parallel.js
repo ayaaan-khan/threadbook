@@ -5,6 +5,61 @@ const PC_OMP = {title:'OpenMP 5.2 · Parallel regions',url:'https://www.openmp.o
 const PC_RED = {title:'OpenMP 5.2 · Reduction semantics',url:'https://www.openmp.org/spec-html/5.2/openmpsu52.html'};
 const PC_SYNC = {title:'NVIDIA CUDA 13.2.2 · Synchronization intrinsics',url:'https://docs.nvidia.com/cuda/archive/13.2.2/cuda-programming-guide/05-appendices/cpp-language-extensions.html#synchronization-intrinsics'};
 const PC_CUDA = {title:'NVIDIA · CUDA C++ programming, kernels and memory',url:'https://docs.nvidia.com/cuda/cuda-programming-guide/02-basics/intro-to-cuda-cpp.html'};
+const CUDA_BITONIC_1024 = `#include <cuda_runtime.h>
+#include <stdio.h>
+#include <stdlib.h>
+
+#define N 1024
+#define T 256
+#define CUDA_OK(call) do { \\
+    cudaError_t e = (call); \\
+    if (e != cudaSuccess) { \\
+        fprintf(stderr, "%s\\n", cudaGetErrorString(e)); \\
+        exit(EXIT_FAILURE); \\
+    } \\
+} while (0)
+
+__global__ void sort1024(int *d) {
+    __shared__ int s[N];
+    int t = threadIdx.x;
+    for (int i = t; i < N; i += blockDim.x) s[i] = d[i];
+    __syncthreads();
+    for (int k = 2; k <= N; k <<= 1) {
+        for (int j = k >> 1; j > 0; j >>= 1) {
+            for (int i = t; i < N; i += blockDim.x) {
+                int q = i ^ j;
+                if (q > i) {
+                    bool up = (i & k) == 0;
+                    if ((up && s[i] > s[q]) || (!up && s[i] < s[q])) {
+                        int x = s[i]; s[i] = s[q]; s[q] = x;
+                    }
+                }
+            }
+            __syncthreads();
+        }
+    }
+    for (int i = t; i < N; i += blockDim.x) d[i] = s[i];
+}
+
+int main(void) {
+    int h[N];
+    for (int i = 0; i < N; ++i) h[i] = (i * 37) % N - N / 2;
+    cudaDeviceProp prop;
+    CUDA_OK(cudaGetDeviceProperties(&prop, 0));
+    if (prop.maxThreadsPerBlock < T || prop.sharedMemPerBlock < N*sizeof(int))
+        return EXIT_FAILURE;
+    int *d = NULL;
+    CUDA_OK(cudaMalloc((void **)&d, N * sizeof *d));
+    CUDA_OK(cudaMemcpy(d, h, N * sizeof *d, cudaMemcpyHostToDevice));
+    sort1024<<<1, T>>>(d);
+    CUDA_OK(cudaGetLastError());
+    CUDA_OK(cudaDeviceSynchronize());
+    CUDA_OK(cudaMemcpy(h, d, N * sizeof *d, cudaMemcpyDeviceToHost));
+    for (int i = 1; i < N; ++i)
+        if (h[i-1] > h[i]) return EXIT_FAILURE;
+    CUDA_OK(cudaFree(d));
+    return 0;
+}`;
 Object.assign(GLOSSARY,{
  'shared memory':['Shared memory','An address space that several threads can access. Shared access still needs rules when operations can conflict.','parallel-architecture'],
  'distributed memory':['Distributed memory','Memory owned by separate processes or nodes. Other processes normally obtain values through communication rather than ordinary loads from that address.','parallel-architecture'],
@@ -20,6 +75,9 @@ Object.assign(GLOSSARY,{
  'work':['Work W','Total operations in a parallel algorithm under a stated unit-cost model, adding work across all workers.','decomposition'],
  'span':['Span D','The longest dependent chain of operations in an algorithm. Even unlimited workers cannot finish faster than this chain under its cost model.','decomposition'],
  'efficiency':['Efficiency','Speedup divided by worker count. With speedup 3 on four workers, efficiency is 3/4 or 75%.','decomposition'],
+ 'data replication':['Data replication','Keeping an extra copy of read-mostly data near several workers so they can reuse it locally. Updates to mutable copies require a consistency rule.','decomposition'],
+ 'redundant computation':['Redundant computation','Repeating a cheap calculation at multiple workers to avoid sending its result. It trades extra arithmetic for fewer messages.','decomposition'],
+ 'bitonic sort':['Bitonic sort','A sorting network that repeatedly merges bitonic sequences. For a power-of-two length n, it has log₂(n)(log₂(n)+1)/2 comparator stages.','cuda-memory'],
  'data decomposition':['Data decomposition','Divide the data into pieces and give workers corresponding computations, such as different matrix rows.','decomposition'],
  'task decomposition':['Task decomposition','Divide a computation into activities, such as reading, transforming, and writing data, and identify dependencies between them.','decomposition'],
  'OpenMP':['OpenMP','A programming standard that provides directives and runtime routines for parallel work. These lessons use its CPU shared-memory model.','openmp'],
@@ -207,6 +265,27 @@ p('For stream compaction, mark selected elements with 1 and others with 0. An ex
 ];
 LESSONS.push(...PC_LESSONS);
 
+LESSONS.find(l=>l.id==='decomposition').body +=
+h('Sometimes repeating work is cheaper than communicating')+
+p(`Orchestration coordinates who owns each input, when a message is sent, and when workers can continue. A small amount of ${term('data replication')} can simplify that coordination: send a read-only lookup table once, then let every worker reuse its local copy for many iterations. ${term('redundant computation')} makes the same trade with arithmetic: if a tiny deterministic value is cheap to derive, each worker can derive it locally instead of requesting it from another worker.`)+
+worked('Four MPI ranks each need the same 64 KiB read-only table for 1,000,000 lookups. Compare fetching each lookup remotely with replicating the table once.', ['On-demand remote fetching can require up to 1,000,000 request/reply exchanges per rank, depending on the access pattern.','One MPI_Bcast distributes the 64 KiB table once to all ranks; each rank then performs its lookups locally.','The replicated copies use 4×64 KiB = 256 KiB total storage across the four ranks, plus the root copy already present.'], 'Replication is attractive when the table is read often and changes rarely. If it changes, ranks need an update protocol; a stale replica can return a wrong answer. Compare the one-time broadcast and memory cost with repeated message cost, and consider whether the table fits in useful memory.')+
+p('The same reasoning applies to boundary values and small metadata, but replication is not automatically better. A large replicated matrix can waste memory and bandwidth; a one-use table may cost less to fetch once. Recomputing expensive data at every rank can also cost more than communicating it. Include creation and update traffic, not just steady-state reads.');
+
+LESSONS.find(l=>l.id==='prefix').sources.push({title:'MPI Forum · MPI_Exscan',url:'https://www.mpi-forum.org/docs/mpi-4.1/mpi41-report.pdf'},{title:'OpenMP 5.2 · parallel construct',url:'https://www.openmp.org/spec-html/5.2/openmpse57.html'});
+LESSONS.find(l=>l.id==='prefix').body +=
+h('Join thread-level scans with an MPI scan across nodes')+
+p('A hybrid machine has several OpenMP threads sharing memory inside each node and MPI ranks with separate address spaces across nodes. Give each rank one contiguous chunk of the global array. Inside a rank, split its chunk into contiguous thread chunks: each thread computes its chunk total, one thread scans the small array of thread totals, then each thread computes its local prefix and adds its thread offset. The rank total is the sum of its thread totals. An MPI_Exscan of those rank totals gives each rank the sum of all earlier ranks; add that value to each local prefix. Set rank 0’s offset to zero because MPI_Exscan leaves its receive value undefined there.')+
+code('#include <mpi.h>\n#include <omp.h>\n#include <stdlib.h>\n\n/* local[] is this rank’s contiguous input; prefix[] receives local outputs. */\nvoid hybrid_scan(const long long *local, long long *prefix, int local_n,\n                 MPI_Comm comm) {\n    int rank;\n    MPI_Comm_rank(comm, &rank);\n    int capacity = omp_get_max_threads();\n    long long *sum = malloc((size_t)capacity * sizeof *sum);\n    long long *offset = malloc((size_t)capacity * sizeof *offset);\n    long long node_total = 0, node_offset = 0;\n    #pragma omp parallel shared(sum, offset, node_total)\n    {\n        int t = omp_get_thread_num(), nt = omp_get_num_threads();\n        int lo = local_n * t / nt, hi = local_n * (t + 1) / nt;\n        long long x = 0;\n        for (int i = lo; i < hi; ++i) x += local[i];\n        sum[t] = x;\n        #pragma omp barrier\n        #pragma omp single\n        {\n            long long running = 0;\n            for (int j = 0; j < nt; ++j) {\n                offset[j] = running;\n                running += sum[j];\n            }\n            node_total = running;\n        }\n        long long running = offset[t];\n        for (int i = lo; i < hi; ++i) {\n            running += local[i];\n            prefix[i] = running;\n        }\n    }\n    MPI_Exscan(&node_total, &node_offset, 1, MPI_LONG_LONG_INT,\n               MPI_SUM, comm);\n    if (rank == 0) node_offset = 0;\n    #pragma omp parallel for\n    for (int i = 0; i < local_n; ++i) prefix[i] += node_offset;\n    free(offset); free(sum);\n}', 'C/OpenMP + MPI · core scan function')+
+p('For [1,…,16] on two ranks with two threads per rank, rank 0’s chunk total is 36. Rank 1’s local prefixes are [9,19,30,42,55,69,84,100]; Exscan supplies offset 36, so its global prefixes are [45,55,66,78,91,105,120,136]. Each rank sends one scalar to the MPI scan, rather than exchanging every array element.')+
+p('With R ranks, T threads per rank, and P=RT total workers, balanced local work is Θ(N/P) per thread. The sequential scan of T thread totals costs Θ(T) per rank. Under an ideal tree implementation of Exscan, the critical-path communication has Θ(log R) rounds and one scalar per round; the MPI standard specifies the result, not this implementation. Total arithmetic work is Θ(N), and the simple time estimate is Θ(N/P + T + log R), ignoring scheduling, memory bandwidth, and startup constants. Uneven N can use the same count/displacement partition rule used for Scatterv. This function assumes each rank already owns its input chunk and leaves the answer distributed. If rank 0 initially owns the whole input, add Scatterv; if it needs the final whole scan, add Gatherv. State those extra communication costs separately instead of hiding them inside the local scan.');
+
+LESSONS.find(l=>l.id==='cuda-memory').body +=
+h('Sort 1,024 values inside one CUDA block')+
+p(`A bitonic sorting network sorts a power-of-two array through a fixed sequence of compare-exchange stages. For 1,024 values it has 10 outer sizes (2,4,…,1024) and 55 total stages. Keep the array in block ${term('shared GPU memory')}; each stage compares disjoint pairs, then all threads synchronize before the next stage reads the results. This one-block example deliberately uses 256 threads, with each thread handling four array positions, so it does not require a 1,024-thread block.`)+
+code(CUDA_BITONIC_1024, 'CUDA C++ · complete host and device example')+
+p('The `partner > i` test assigns each pair to exactly one lower-index thread; otherwise two threads would race while swapping the same pair. The comparison direction alternates by subsequence so intermediate runs become bitonic, then the final k=1024 pass makes the entire array ascending. Every block thread reaches every barrier. This assumes 1,024 integers fit in shared memory (4 KiB), the block launches successfully, and CUDA calls succeed; production code should check every return status and verify output.')+
+p('There are 55 sequential compare-exchange stages and N/2 comparisons per stage: 28,160 comparisons total. Work is Θ(N log²N), stage depth Θ(log²N), and shared storage Θ(N). One block limits the sort to one block’s resources, so it is a useful exam construction for exactly 1,024 values, not a general scalable sort.');
+
 problem('PC-01','parallel-architecture','Separate a race from a cache-line ownership problem',
 p('Assume a cache-coherent shared-memory CPU with 64-byte cache lines. An array of 8-byte unsigned counters begins at a 64-byte aligned address. Thread 0 alone repeatedly increments counter[0]; thread 1 alone repeatedly increments counter[1]. Counters begin at zero, each thread performs exactly 1,000 increments, unsigned overflow does not occur, and the main thread reads only after joining both threads.'),[
 [3,'Give final values and determine whether these accesses race.',p('Each location has exactly one writer and no concurrent readers in this program. Each writer performs 1,000 sequential increments of its own location, so both counters end at 1,000. The post-join reads occur after completion. Sharing a line does not itself make distinct scalar objects the same memory location, so this ownership pattern has no data race.')],
@@ -374,3 +453,25 @@ p('Input records are [9,4,7,2,6,1,8,3]. Keep exactly the even values, preserving
 [3,'Compute both methods’ combine counts and explain their asymptotic difference.',p('Doubling performs (8−1)+(8−2)+(8−4)=7+6+4=17 additions. The tree uses 2(8−1)=14 combines. For n=2ᵏ, doubling performs Σⱼ₌₀ᵏ⁻¹(n−2ʲ)=n log₂n−(n−1), which is Θ(n log n); the tree performs Θ(n). Both have logarithmic depth, although the tree has two sweeps and practical costs differ.')],
 [4,'Use two four-record blocks: give local flag scans and the second block offset. Explain why block-only scans are insufficient.',p('First-block flags [0,1,0,1] have local exclusive scan [0,0,1,1] and total 2. Second-block flags [1,0,1,0] have local exclusive scan [0,1,1,2] and total 2. The exclusive scan of block totals [2,2] is [0,2]. Add 2 to second-block offsets to get [2,3,3,4]. Without that offset, both blocks would try to write kept records to positions 0 and 1. A block barrier cannot communicate the first block’s total to another block; use an ordered block-total scan and offset phase or another correctly synchronized global algorithm.')]
 ], 'A selected element’s exclusive flag prefix counts selected records strictly before it.', 'The last exclusive prefix alone is not always the output length: add the last flag.');
+
+problem('PC-25','prefix','Build a hybrid OpenMP–MPI prefix sum',
+p('N integers are split into R equal contiguous chunks, one per MPI rank; each rank uses T OpenMP threads. Compute the global inclusive sum prefix. Assume N is divisible by R and each local chunk is divisible by T, sums fit in long long, and local memory accesses take constant time. Rank order matches array order.'),[
+[3,'Describe the work inside one rank before ranks communicate.',p('Divide the local chunk into T contiguous thread chunks. Each thread first sums its own chunk. After a barrier, one thread computes the exclusive prefix of the T thread sums, also recording their total as the rank total. After another barrier, each thread scans its own values and adds its thread offset. Each rank now has correct prefixes within its chunk, but prefixes on ranks after rank 0 still lack earlier ranks’ totals. The function assumes successful allocation, an initialized MPI runtime, and a distributed local input; a complete application adds input distribution and output collection if the caller needs them.')],
+[3,'Name the MPI operation and finish the global scan, including rank 0’s special case.',code('long long rank_offset = 0;\nMPI_Exscan(&node_total, &rank_offset, 1, MPI_LONG_LONG_INT,\n           MPI_SUM, MPI_COMM_WORLD);\nif (rank == 0) rank_offset = 0;\n#pragma omp parallel for\nfor (int i = 0; i < local_n; ++i) local_prefix[i] += rank_offset;')+p('Exscan gives rank r the sum of rank totals with IDs less than r. Its output at rank 0 is undefined, so rank 0 explicitly uses zero. Every rank calls it in the same order. Add the rank offset to each local inclusive prefix to obtain the global inclusive prefix.')],
+[2,'For N=16, R=2, T=2 and input [1,…,16], give rank 1’s final eight outputs and state the work and communication costs.',p('Rank 0’s total is 1+…+8=36. Rank 1’s local prefixes are [9,19,30,42,55,69,84,100]; adding 36 gives [45,55,66,78,91,105,120,136]. Total arithmetic work is Θ(N). Each rank contributes one scalar to an Exscan; under an ideal tree it takes Θ(log R) communication rounds. Per-thread local work is Θ(N/(RT)); the simple critical-path estimate is Θ(N/(RT)+T+log R), excluding runtime and memory-system overhead. The exact collective algorithm is implementation-dependent.')]
+], 'Do the local scan first, then add the exclusive sum of all earlier rank totals.', 'A rank’s local prefix is not global until both its thread offset and its rank offset have been added.');
+
+problem('PC-26','decomposition','Choose replication or communication for a read-mostly table',
+p('Four MPI ranks repeatedly query the same immutable 64 KiB lookup table for 1,000,000 iterations each. The table initially exists on rank 0. A remote query requires one request and one reply; ignore message sizes for this comparison. A broadcast of the table costs one collective invocation. Every rank has enough memory for a local copy.'),[
+[2,'Compare the communication patterns if every lookup is served remotely versus broadcasting one local copy first.',p('Remote service can require 1,000,000 request/reply pairs per rank, up to 4,000,000 pairs total. Broadcasting once sends the 64 KiB table to the other ranks; all later lookups are local. The exact physical number of point-to-point messages used by a broadcast depends on the MPI implementation, but it is one collective call in the program.')],
+[3,'State the memory cost and when this replication is worthwhile.',p('The four ranks store 4×64 KiB=256 KiB of copies in total, including rank 0’s original. Replication is worthwhile when repeated communication avoided is worth the one-time distribution and memory cost. If the table were used once, very large, or memory-constrained, remote access or a partitioned design might be better.')],
+[3,'What correctness issue appears if the table changes during the computation? Give two valid remedies.',p('Ranks can answer from stale versions unless updates are coordinated. Freeze the table for the full query phase, or publish versioned updates and synchronize them before queries that require the new version. Replicating mutable data without a consistency rule can change program results.')],
+[2,'Give a case where recomputing a value is preferable to sending it.',p('If a deterministic value such as a small index-derived coefficient takes a few arithmetic operations to calculate, each rank can calculate it locally instead of requesting it from another rank. This trades redundant computation for fewer messages. It is a poor trade for an expensive result or an input that changes unpredictably.')]
+], 'Count repeated requests, one-time distribution, bytes stored, and the cost of keeping copies current.', 'Replication saves communication only when reuse repays the creation, memory, and update costs.');
+
+problem('PC-27','cuda-memory','Sort 1,024 integers in one CUDA block',
+p('Sort 1,024 arbitrary integers in ascending order on the GPU. Use exactly one thread block, at most 256 threads, and no other block or global synchronization. Shared memory is available for 1,024 integers. Assume CUDA allocation, copies, and launch succeed.'),[
+[3,'Choose a sorting algorithm and explain how 256 threads cover all 1,024 values.',p('Use a bitonic sorting network, which supports a power-of-two length. Each thread handles indices threadIdx.x, threadIdx.x+256, threadIdx.x+512, and threadIdx.x+768. The block first loads all data into a shared array and synchronizes. For k=2,4,…,1024 and j=k/2,k/4,…,1, each index i compares with i XOR j; only the lower index of each pair performs the compare-exchange. Synchronize after every stage.')],
+[3,'Give the host and kernel structure, including the compare direction and data movement.',code(CUDA_BITONIC_1024, 'CUDA C++ · complete host and device solution')+p('Each compare-exchange pair has one writer, and the barrier makes all stage results visible before the next comparisons. The host checks device resources, API results, and the sorted output.')],
+[2,'Count stages, comparator operations, and asymptotic work. Why is this not a general large-array sort?',p('There are log₂(1024)=10 outer sizes and 10+9+…+1=55 stages. Each stage has 1,024/2=512 compare-exchanges, for 28,160 total. Work is Θ(N log²N), depth Θ(log²N), and storage Θ(N). A single block cannot use the rest of the GPU, so this fits the exam’s fixed-size requirement but does not scale to large arrays.')]
+], 'Keep one shared array, give each compare-exchange pair a unique owner, and place a block barrier after each stage.', 'Do not let both partner threads swap the same pair, and do not assume threads within a block synchronize without a barrier.');
