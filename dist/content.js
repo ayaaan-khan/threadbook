@@ -1,9 +1,10 @@
 const term = (key, label = key) => `<button class="term" data-term="${key}" aria-haspopup="dialog">${label}</button>`;
-const p = s => `<p>${s}</p>`;
-const h = s => `<h2>${s}</h2>`;
+const proseHTML = s => String(s).replace(/<(?!\/?(?:p|h[1-6]|strong|em|small|code|pre|div|span|section|aside|ol|ul|li|details|summary|button|a|br|sub|sup|table|thead|tbody|tr|td|th|figure|figcaption|dl|dt|dd)\b[^<>]*>)/gi,'&lt;');
+const p = s => `<p>${proseHTML(s)}</p>`;
+const h = s => `<h2>${proseHTML(s)}</h2>`;
 const callout = (title, body) => `<aside class="callout"><span class="callout-icon">✳</span><div><strong>${title}</strong><p>${body}</p></div></aside>`;
-const worked = (question, steps, answer) => `<section class="worked"><div class="eyebrow">WORK IT THROUGH</div><h3>${question}</h3><ol>${steps.map(s=>`<li>${s}</li>`).join('')}</ol><div class="answer"><strong>The result</strong><p>${answer}</p></div></section>`;
-const exercise = (q, hint, solution) => `<section class="exercise"><div class="eyebrow">PAUSE & THINK</div><h3>${q}</h3><details><summary>A small hint</summary><p>${hint}</p></details><details><summary>Walk through the solution</summary><p>${solution}</p></details></section>`;
+const worked = (question, steps, answer) => `<section class="worked"><div class="eyebrow">WORK IT THROUGH</div><h3>${proseHTML(question)}</h3><ol>${steps.map(s=>`<li>${proseHTML(s)}</li>`).join('')}</ol><div class="answer"><strong>The result</strong><p>${proseHTML(answer)}</p></div></section>`;
+const exercise = (q, hint, solution) => `<section class="exercise"><div class="eyebrow">PAUSE & THINK</div><h3>${proseHTML(q)}</h3><details><summary>A small hint</summary><p>${proseHTML(hint)}</p></details><details><summary>Walk through the solution</summary><p>${proseHTML(solution)}</p></details></section>`;
 const code = (s,lang='C') => `<div class="code-wrap"><div class="code-label">${lang}<button class="copy-code" aria-label="Copy code">Copy</button></div><pre><code>${s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')}</code></pre></div>`;
 const sources = (...entries) => entries.map(([title,url])=>({title,url}));
 const HASH = ['Princeton · Hash tables','https://algs4.cs.princeton.edu/34hash/'];

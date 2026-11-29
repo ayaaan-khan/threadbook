@@ -23,6 +23,8 @@ jobs:
           node-version: '24'
       - name: Check lessons and application
         run: node validate.mjs
+      - name: Version assets and build portable copy
+        run: node package.mjs
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v4
         with:
