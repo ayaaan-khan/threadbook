@@ -651,3 +651,15 @@ body.site-locked dialog#pin-dialog{visibility:visible}
 .breadcrumb-home{position:relative;display:grid;place-items:center;flex:none;width:32px;height:34px;border-radius:8px;background:var(--purple);color:#fff;text-decoration:none;font:600 1.35rem/1 'Oxanium',sans-serif}
 .breadcrumb-home span{position:absolute;right:3px;bottom:0;color:#c2f0cc;font-size:1.1rem}
 @media(max-width:650px){.breadcrumb-home{width:28px;height:31px}.breadcrumb:before{display:none!important;content:none!important}.breadcrumb-label{display:none!important}.reader-menu{top:calc(61px + env(safe-area-inset-top));right:calc(11px + env(safe-area-inset-right));max-height:calc(100dvh - 72px - env(safe-area-inset-top))}}
+
+/* Keep the TeX structure intact and change only the glyph style selected in Comfort. */
+.equation[data-math-font="roman"] .katex .mathnormal{font-family:KaTeX_Main;font-style:normal}
+.equation[data-math-font="italic"] .katex .mathnormal{font-family:KaTeX_Math;font-style:italic}
+.equation[data-math-font="bold"] .katex .mathnormal,.equation[data-math-font="bold"] .katex .mathrm{font-weight:700}
+.equation[data-math-font="sans"] .katex .mathnormal,.equation[data-math-font="sans"] .katex .mathrm{font-family:KaTeX_SansSerif;font-style:normal}
+.equation[data-math-font="mono"] .katex .mathnormal,.equation[data-math-font="mono"] .katex .mathrm{font-family:KaTeX_Typewriter;font-style:normal}
+.math-font-preview[data-math-font="roman"] .katex .mathnormal{font-family:KaTeX_Main;font-style:normal}
+.math-font-preview[data-math-font="italic"] .katex .mathnormal{font-family:KaTeX_Math;font-style:italic}
+.math-font-preview[data-math-font="bold"] .katex .mathnormal,.math-font-preview[data-math-font="bold"] .katex .mathrm{font-weight:700}
+.math-font-preview[data-math-font="sans"] .katex .mathnormal,.math-font-preview[data-math-font="sans"] .katex .mathrm{font-family:KaTeX_SansSerif;font-style:normal}
+.math-font-preview[data-math-font="mono"] .katex .mathnormal,.math-font-preview[data-math-font="mono"] .katex .mathrm{font-family:KaTeX_Typewriter;font-style:normal}
