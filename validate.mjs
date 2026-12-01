@@ -8,7 +8,7 @@ const modelCode=scripts.map((name,i)=>['app.js','exam-ui.js','sync.js'].includes
 const data=vm.runInNewContext(modelCode+';({LESSONS,GLOSSARY,EXAM_PROBLEMS,COURSE_SECTIONS,GROUPS,COURSE_DOCUMENTS});');
 const ids=new Set(data.LESSONS.map(l=>l.id));
 assert.equal(ids.size,data.LESSONS.length,'Unique lesson IDs');
-assert.equal(ids.size,35,'Complete final-exam study scope: 35 lessons');
+assert.equal(ids.size,39,'Final-exam lessons plus four assignment viva lessons');
 assert.equal(data.EXAM_PROBLEMS.length,97,'Complete in-scope worked-problem set');
 for(const id of ['graphs','traversals','shortest-paths','negative-paths','strategies','dynamic-programming','spark','parallel-search','gaussian'])assert(!ids.has(id),'Excluded from final study view: '+id);
 assert.equal(data.COURSE_SECTIONS.length,2);
@@ -24,7 +24,7 @@ for(const l of data.LESSONS){
  checkTerms(l.body,l.id);
  for(const m of l.body.matchAll(/data-viz="([^"]+)"/g)){assert(allCode.join('\n').includes(`type==='${m[1]}'`),`Figure implemented: ${m[1]}`);figures++;}
  for(const s of l.sources)assert(s.url.startsWith('https://'),'HTTPS reference: '+l.id);
- assert(data.EXAM_PROBLEMS.filter(p=>p.lesson===l.id).length>=2,'At least two solved exam problems: '+l.id);
+ if(!l.id.startsWith('assignment-'))assert(data.EXAM_PROBLEMS.filter(p=>p.lesson===l.id).length>=2,'At least two solved exam problems: '+l.id);
 }
 for(const [key,t] of Object.entries(data.GLOSSARY))assert(t[0]&&t[1]&&ids.has(t[2]),`Glossary cross-link: ${key}`);
 const questionIds=new Set();
