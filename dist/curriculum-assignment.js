@@ -50,12 +50,84 @@ LESSONS.push(
  p('If there is only one MPI process, line 84 calls the simple sequential floyd() helper. Otherwise, line 85 loops over every intermediate vertex k. Lines 86–90 determine the process row and process column that own k. Ranks in the owning process row copy their local segment of matrix row k into pivot_row. Ranks in the owning process column copy their local segment of column k into pivot_col. Both copies are made before any rank updates its block, so each iteration uses a consistent pivot.')+
  p('At line 93, MPI_Bcast sends each row segment down a process column. col_comm contains ranks with the same process-column coordinate and varying process-row coordinate; pr is the root coordinate in that communicator. At line 94, MPI_Bcast sends each column segment across a process row; row_comm contains ranks with the same process-row coordinate and varying process-column coordinate; pc is its root. The collective call order is the same on all ranks for every k, so no separate global barrier is needed each iteration.')+
  code(`Distance dik = pivot_col[i];\nDistance candidate = dik + pivot_row[j];\nif (candidate < row[j]) row[j] = candidate;`, 'C · local block update')+
+ p('To trace the calls on your actual process grids, open <a href="#assignment-mpi-communicators">MPI communicators and broadcasts</a>.')+
  p('Lines 95–103 perform that update for the local block only. For each local row i, dik is D[global_i,k]. If it is NO_PATH, no route through k can begin from that row, so the row is skipped. Otherwise, each local column j tests dik plus the broadcast D[k,global_j] value. If smaller, it replaces the local D[global_i,global_j]. Every block therefore updates a different part of the global matrix while using the same pivot information.')+
  p('The arithmetic work is O(N³) overall. With P processes the ideal arithmetic work per rank is about N³/P, but each of N pivot rounds has communication and synchronization costs. The output and input are large too, which is why the code times compute and file I/O separately.')+
  h('Timing and shutdown, lines 105–123')+
  p('Line 105 stops the compute timer after all pivot rounds. A barrier aligns ranks before output timing; it is outside the compute interval. matrix_io writes each rank’s block. Another barrier ensures writes finish before output time is recorded. Each rank reports compute, input, output, and total time; MPI_Reduce with MPI_MAX makes rank zero report the slowest rank’s time for each phase, since the whole job cannot finish before its slowest rank. Rank zero prints one CSV row. Finally, each rank frees its arrays and communicators, then MPI_Finalize closes the MPI program.')+
  p('A good viva explanation: “The matrix is distributed in 2D blocks. For each k, the owning process row broadcasts its pivot-row segment down columns, and the owning process column broadcasts its pivot-column segment across rows. Each rank then relaxes the distances in its own block. The k iterations stay ordered; the broadcasts distribute the data needed for each step.”'),
  sources:sources(['MPI Standard 4.1','https://www.mpi-forum.org/docs/mpi-4.1/mpi41-report.pdf'])},
+ {id:'assignment-mpi-communicators',group:'Assignment · Viva preparation',title:'Follow the MPI broadcasts through your process grids',short:'MPI communicators and broadcasts',desc:'Trace the two pivot broadcasts on the 32-, 64-, and 128-rank runs, the TA sample, and the uneven smoke grid.',accent:'cyan',viva:true,body:
+ h('Try one rank and one pivot')+
+ p('A rank is one MPI process. It stores one rectangular block of the distance matrix. In the diagram, P(r,c) names a rank by its process row r and process column c. Select a rank and look for the two workers supplying its pivot data.')+
+ '<div data-viz="assignment-mpi-grid"></div>'+
+ h('How MPI_Comm_split numbers the groups')+
+ code(`int dims[2] = {o.rows, o.cols}, periods[2] = {0, 0};
+MPI_Comm grid, row_comm, col_comm;
+check(MPI_Cart_create(MPI_COMM_WORLD, 2, dims, periods, 0, &grid));
+int coords[2];
+check(MPI_Cart_coords(grid, rank, 2, coords));`, 'C · floyd_mpi.c, lines 65–69')+
+ p('MPI_Cart_create arranges the ranks into a logical grid. The final 0 argument before &grid keeps the original rank order. MPI_Cart_coords gives this worker its process row and column. Each rank then takes part in both splits.')+
+ code(`check(MPI_Comm_split(grid, coords[0], coords[1], &row_comm));
+check(MPI_Comm_split(grid, coords[1], coords[0], &col_comm));`, 'C · floyd_mpi.c, lines 73–74')+
+ p('The second argument is the <strong>color</strong>. Ranks with the same color join the same group. The third is the <strong>key</strong>, which sets the order within that group. In row_comm the color is the process row and the key is the process column, so P(r,c) has local rank c. In col_comm the color is the process column and the key is the process row, so P(r,c) has local rank r.')+
+ worked('What does root 0 mean to P(1,1) in a 2 × 2 grid?', [
+  'Its row_comm is [P(1,0), P(1,1)]. Root 0 in this group is P(1,0).',
+  'Its col_comm is [P(0,1), P(1,1)]. Root 0 in this group is P(0,1).'
+ ], 'A root number identifies a sender within the communicator passed to that call.')+
+ h('Who owns row k and column k?')+
+ code(`static int begin(int coord, int n, int parts) { return (int)((int64_t)coord*n/parts); }
+static int owner(int index, int n, int parts) { return (int)(((int64_t)(index+1)*parts-1)/n); }`, 'C · floyd_mpi.c, lines 15–16')+
+ code(`int r0 = begin(coords[0], o.n, o.rows), c0 = begin(coords[1], o.n, o.cols);
+int nr = begin(coords[0]+1, o.n, o.rows)-r0;
+int nc = begin(coords[1]+1, o.n, o.cols)-c0;`, 'C · floyd_mpi.c, lines 70–72')+
+ p('begin gives the first matrix index in a process band. Using the next band’s start as an exclusive end, a rank stores rows [r0, r0 + nr) and columns [c0, c0 + nc). owner finds the band containing a given index. At the start of each step, the solver calls owner twice, once for the row bands and once for the column bands.')+
+ code(`int pr = owner(k, o.n, o.rows), pc = owner(k, o.n, o.cols);
+if (coords[0] == pr)
+    memcpy(pivot_row, d+(size_t)(k-r0)*nc, nc*sizeof(Distance));
+if (coords[1] == pc)
+    for (int i = 0; i < nr; ++i) pivot_col[i] = d[(size_t)i*nc+(k-c0)];`, 'C · floyd_mpi.c, lines 86–90')+
+ p('The matrix block d is stored row by row. A root at P(pr,c) converts global row k into local row k−r0 and copies nc adjacent values into pivot_row. A root at P(r,pc) converts k into local column k−c0 and takes one value from each of its nr rows into pivot_col.')+
+ h('Trace the two broadcasts and the local update')+
+ code(`check(MPI_Bcast(pivot_row, nc, MPI_INT32_T, pr, col_comm));
+check(MPI_Bcast(pivot_col, nr, MPI_INT32_T, pc, row_comm));`, 'C · floyd_mpi.c, lines 93–94')+
+ p('Each member calls both broadcasts. In a process column, P(pr,c) supplies D[k,j] for all the destination columns that group stores. Its local rank in col_comm is pr, and every member expects nc values. In a process row, P(r,pc) supplies D[i,k] for all the source rows that group stores. Its local rank in row_comm is pc, and every member expects nr values. Different groups can have different counts on an uneven grid.')+
+ code(`for (int i = 0; i < nr; ++i) {
+    Distance dik = pivot_col[i];
+    if (dik == NO_PATH) continue;
+    Distance *row = d+(size_t)i*nc;
+    for (int j = 0; j < nc; ++j) {
+        Distance candidate = dik+pivot_row[j];
+        if (candidate < row[j]) row[j] = candidate;
+    }
+}`, 'C · floyd_mpi.c, lines 95–103')+
+ p('For the 8 × 8 illustration, pick k=1 and P(1,1). To update D[6,7], the rank reads pivot_col[2] from P(1,0) and pivot_row[3] from P(0,1). If the two legs cost 3 and 4 and the old distance is 10, it writes 7. Those example weights are illustrative. Inside each rank these are ordinary C loops. Other ranks run the same code on their own blocks concurrently.')+
+ p('Each rank finishes its local update for k before supplying pivot data for k+1. The broadcasts give each rank complete buffers before it uses them, and members call the collectives in matching order. This preserves the data dependencies without a whole-grid barrier for every k. A broadcast can return on one rank while other ranks are still inside the collective.')+
+ h('Three full-size runs, one distance to trace')+
+ p('Take the same intermediate vertex k=8,750 and target distance D[13,200, 17,200] on all three grids. Its row is in process band 5, since the row bands all have 2,500 entries. The column band changes with the grid. The numbers below trace ownership, so you can use them without knowing the graph’s edge weights.')+
+ examTable(['Ranks / grid','Local block','Owner of target','Pivot row sender','Pivot column sender'], [
+  ['32 / 8 × 4','2,500 × 5,000','P(5,3)','P(3,3)','P(5,1)'],
+  ['64 / 8 × 8','2,500 × 2,500','P(5,6)','P(3,6)','P(5,3)'],
+  ['128 / 8 × 16','2,500 × 1,250','P(5,13)','P(3,13)','P(5,7)']
+ ])+
+ worked('Why does the second root change as you add ranks?', [
+  'Row k=8,750 is always in row band 3, covering indices 7,500 through 9,999. The first broadcast always uses local root pr=3 and has 8 members.',
+  'Column k=8,750 is in column band 1, 3, or 7, respectively. On the 128-rank grid, 8,750 is exactly the first index of band 7. The second broadcast therefore uses local root pc=7 in the 16-member row communicator.',
+  'On the 128-rank grid P(5,13) starts at row 12,500 and column 16,250. It updates local cell [700,950] using pivot_col[700] and pivot_row[950].'
+ ], 'The process row coordinate stays the same across these grids. Finer column bands change the column root and reduce the number of entries each worker updates.')+
+ h('The 1,000-vertex TA sample and the uneven smoke grid')+
+ worked('TA sample on 32 ranks in an 8 × 4 grid', [
+  'Each block has 125 rows and 250 columns. For k=375, row band 3 starts exactly at 375, while column band 1 covers 250 through 499.',
+  'D[690,880] belongs to P(5,3). It receives 250 row entries from P(3,3) and 125 column entries from P(5,1).',
+  'Its local coordinates are [65,130], so it uses pivot_col[65] and pivot_row[130].'
+ ], 'The sample uses the same two broadcasts as the full 32-rank run, with smaller buffers.')+
+ worked('Generated 7-vertex smoke input on 6 ranks in a 2 × 3 grid', [
+  'Row boundaries are 0, 3, 7. Column boundaries are 0, 2, 4, 7. The last row band has 4 rows and the last column band has 3 columns.',
+  'For k=4, pr=1 and pc=2. D[1,3] is in P(0,1), which receives its 2 row entries from P(1,1) and its 3 column entries from P(0,2).'
+ ], 'Ranks in the same group agree on the relevant buffer length even when blocks differ in size.')+
+ p('The one-rank case takes the floyd() branch before the distributed loop. It works on the entire matrix and skips both pivot broadcasts. The performance baseline was the separate sequential executable using that same kernel.')+
+ exercise('On the 8 × 16 grid, who sends to P(5,13) if k moves from 8,749 to 8,750?', 'Check the start of row band 3 and of column band 7.', 'The pivot row sender stays P(3,13), because both values of k are in row band 3. The pivot column sender changes from P(5,6) to P(5,7), because column band 7 begins at 8,750.'),
+ sources:sources(['MPI 4.1 · Communicator constructors','https://www.mpi-forum.org/docs/mpi-4.1/mpi41-report/node188.htm'],['MPI 4.1 · Collective ordering and synchronization','https://www.mpi-forum.org/docs/mpi-4.1/mpi41-report/node172.htm'])},
  {id:'assignment-mpi-code',group:'Assignment · Viva preparation',title:'MPI input/output, safety checks, and viva questions',short:'MPI file format and code details',desc:'Read graph.h and the matrix I/O helper; understand the sentinel, exact output layout, validation, performance counters, and common viva questions.',accent:'cyan',viva:true,body:
  h('What graph.h defines')+
  p('graph.h is shared by the sequential and MPI solvers. Lines 13–18 define NO_PATH as 1,000,000,000, Distance as a signed 32-bit integer, and Options as N, process-grid rows and columns, and file paths. fail() prints an error and aborts; memory() checks allocation-size overflow; integer() parses command-line integers. options() reads --n, --rows, --cols, --input, and --output, checks dimensions and paths, and rejects using the same input and output filename.')+

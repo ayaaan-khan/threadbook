@@ -103,9 +103,9 @@ function makeReadingCarousel(body,lesson,index,done,saved){
  const backdrop=document.createElement('div');backdrop.className='reader-menu-backdrop';backdrop.hidden=true;backdrop.setAttribute('aria-hidden','true');
  const menu=document.createElement('nav');menu.className='reader-menu';menu.hidden=true;menu.setAttribute('aria-label','Reading controls');
  menu.innerHTML=`<div class="reader-menu-title">${escapeHTML(lesson.title)}</div><button type="button" data-reader-step="-1">Previous card</button><button type="button" data-reader-step="1">Next card</button><button type="button" id="reader-save" aria-pressed="${saved}">${saved?'Remove bookmark':'Save this lesson'}</button><button type="button" id="reader-complete" aria-pressed="${done}">${done?'Mark as still reading':'Mark lesson complete'}</button><button type="button" id="reader-settings">Comfort settings</button><button type="button" id="reader-home">Back to course</button>`;
- const track=document.createElement('div');track.className='reading-carousel';track.setAttribute('aria-label','Swipe up or down between lesson cards');
+ const track=document.createElement('div');track.className='reading-carousel';track.setAttribute('aria-label','Use the Up and Down arrow keys or swipe between lesson cards');track.setAttribute('aria-keyshortcuts','ArrowUp ArrowDown PageUp PageDown');
  const cards=[];const addCard=(html,label)=>{const card=document.createElement('section');card.className='reading-slide';card.setAttribute('aria-label',label);card.innerHTML=`<div class="reader-card-wrap">${html}</div>`;track.append(card);cards.push(card);};
- addCard(`<h1>${escapeHTML(lesson.title)}</h1><p class="reader-lede">${escapeHTML(lesson.desc)}</p><p class="reader-instruction">Swipe up anywhere for the next card</p>`,`Lesson introduction`);
+ addCard(`<h1>${escapeHTML(lesson.title)}</h1><p class="reader-lede">${escapeHTML(lesson.desc)}</p><p class="reader-instruction">Swipe or use ↑ and ↓ to move between cards</p>`,`Lesson introduction`);
  groups.forEach((group,i)=>{const container=document.createElement('div');container.className='reader-card-wrap';if(group.length){group.forEach(node=>container.append(node));}const card=document.createElement('section');card.className='reading-slide';card.setAttribute('aria-label',`Lesson section ${i+1} of ${groups.length}`);card.append(container);track.append(card);cards.push(card);});
  const problems=problemsForLesson(lesson.id);problems.forEach((problem,i)=>addCard(problemSlideHTML(problem),`Solved problem ${i+1} of ${problems.length}: ${problem.title}`));
  const finish=document.createElement('section');finish.className='reading-slide';finish.setAttribute('aria-label','Notes and lesson actions');const finishWrap=document.createElement('div');finishWrap.className='reader-card-wrap reader-finish';
@@ -115,6 +115,7 @@ function makeReadingCarousel(body,lesson,index,done,saved){
  let active=0,session=null,lastTap=0,raf=0,holdDirection=1,lastFrame=0,suppressClick=false,suppressClickTarget=null,suppressClickUntil=0,suppressTimer=0;const progressBar=progress.firstElementChild;
  const placeCards=(animate=true)=>{const speed=state.swipeSpeed||100,duration=Math.max(110,Math.min(430,22000/speed));cards.forEach((card,i)=>{card.style.transitionDuration=animate?`${duration}ms`:'0ms';card.style.transform=`translate3d(0,${(i-active)*100}%,0)`;card.inert=i!==active;});};
  const setActive=(n,animate=true)=>{const next=Math.max(0,Math.min(cards.length-1,n));if(next!==active){cards[active].scrollTop=0;active=next;}placeCards(animate);progressBar.style.width=`${(active+1)/cards.length*100}%`;menuButton.dataset.position=`${active+1} / ${cards.length}`;};
+ const step=delta=>setActive(active+delta);
  cards.forEach((card,i)=>{card.style.transform=`translate3d(0,${i*100}%,0)`;card.inert=i!==0;});progressBar.style.width=`${100/cards.length}%`;menuButton.dataset.position=`1 / ${cards.length}`;
  const stopScroll=()=>{cancelAnimationFrame(raf);raf=0;};
  const scrollFrame=()=>{if(!session?.scrolling)return;const now=performance.now(),dt=Math.min(45,now-lastFrame);lastFrame=now;cards[active].scrollTop+=holdDirection*(state.scrollSpeed||300)*dt/1000;raf=requestAnimationFrame(scrollFrame);};
@@ -152,11 +153,11 @@ function makeReadingCarousel(body,lesson,index,done,saved){
  track.addEventListener('wheel',e=>{const card=cards[active],delta=e.deltaY;if(delta>0&&card.scrollTop+card.clientHeight<card.scrollHeight-2)card.scrollTop+=delta;else if(delta<0&&card.scrollTop>0)card.scrollTop+=delta;else if(Math.abs(delta)>35)setActive(active+(delta>0?1:-1));e.preventDefault();},{passive:false});
  const setMenuOpen=open=>{menu.hidden=!open;backdrop.hidden=!open;menuButton.setAttribute('aria-expanded',String(open));};
  menuButton.addEventListener('click',()=>setMenuOpen(menu.hidden));backdrop.addEventListener('pointerdown',()=>setMenuOpen(false));backdrop.addEventListener('touchstart',()=>setMenuOpen(false),{passive:true});backdrop.addEventListener('click',()=>setMenuOpen(false));
- menu.querySelectorAll('[data-reader-step]').forEach(b=>b.onclick=()=>setActive(active+Number(b.dataset.readerStep)));
+ menu.querySelectorAll('[data-reader-step]').forEach(b=>b.onclick=()=>step(Number(b.dataset.readerStep)));
  menu.querySelector('#reader-home').onclick=()=>go('home');menu.querySelector('#reader-settings').onclick=()=>{setMenuOpen(false);openSettings();};
  menu.querySelector('#reader-save').onclick=()=>{const has=state.saved.includes(lesson.id);state.saved=has?state.saved.filter(id=>id!==lesson.id):[...state.saved,lesson.id];persist();menu.querySelector('#reader-save').textContent=has?'Save this lesson':'Remove bookmark';menu.querySelector('#reader-save').setAttribute('aria-pressed',String(!has));updateNavigation();};
  menu.querySelector('#reader-complete').onclick=()=>{const has=state.completed.includes(lesson.id);state.completed=has?state.completed.filter(id=>id!==lesson.id):[...state.completed,lesson.id];persist();const b=menu.querySelector('#reader-complete');b.textContent=has?'Mark lesson complete':'Mark as still reading';b.setAttribute('aria-pressed',String(!has));updateNavigation();};
- window.ThreadbookReader={step:setActive,home:()=>go('home')};
+ window.ThreadbookReader={step,home:()=>go('home')};
  const note=$('#lesson-note');if(note)note.addEventListener('input',e=>{state.notes[lesson.id]=e.target.value;persist();const status=$('#note-status');if(status)status.textContent=storageAvailable?'Your thought is saved in this browser.':'Export a backup to keep this thought.';});
  return stage;
 }
@@ -199,7 +200,23 @@ document.addEventListener('click',async e=>{
 $$('.close-dialog').forEach(b=>b.addEventListener('click',()=>b.closest('dialog').close()));
 $$('dialog').forEach(d=>d.addEventListener('click',e=>{const r=d.getBoundingClientRect();if(e.target===d&&(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom))d.close();}));
 $('#search-open').onclick=openSearch;$('#mobile-search').onclick=openSearch;$('#search-input').addEventListener('input',e=>search(e.target.value));
-document.addEventListener('keydown',e=>{if(e.key==='/'&&!['INPUT','TEXTAREA','SELECT'].includes(document.activeElement.tagName)&&!$('dialog[open]')){e.preventDefault();openSearch();}if(e.key==='Escape'){if(document.body.classList.contains('reader-open')){go('home');return;}closeNavigation();}if(document.body.classList.contains('reader-open')&&!$('dialog[open]')&&['ArrowDown','PageDown'].includes(e.key)){e.preventDefault();window.ThreadbookReader?.step(1);}if(document.body.classList.contains('reader-open')&&!$('dialog[open]')&&['ArrowUp','PageUp'].includes(e.key)){e.preventDefault();window.ThreadbookReader?.step(-1);}});
+document.addEventListener('keydown',e=>{
+ const reading=document.body.classList.contains('reader-open');
+ const field=e.target.closest?.('input, textarea, select, [contenteditable]:not([contenteditable="false"])');
+ const dialog=$('dialog[open]');
+ if(e.key==='/'&&!field&&!dialog){e.preventDefault();openSearch();}
+ if(e.key==='Escape'){
+  if(reading){go('home');return;}
+  closeNavigation();
+ }
+ if(!reading||dialog||field||e.defaultPrevented||e.altKey||e.ctrlKey||e.metaKey||e.shiftKey) return;
+ const next=e.key==='ArrowDown'||e.key==='PageDown';
+ const previous=e.key==='ArrowUp'||e.key==='PageUp';
+ if(next||previous){
+  e.preventDefault();
+  window.ThreadbookReader?.step(next?1:-1);
+ }
+});
 const openSettings=()=>{closeNavigation();applyPreferences();$('#settings-dialog').showModal();};
 $('.brand').addEventListener('click',e=>{e.preventDefault();closeNavigation();go('home');});
 $('#mobile-practice').onclick=()=>go('practice');$('#settings-open').onclick=openSettings;$('#mobile-settings').onclick=openSettings;$('#mobile-home').onclick=()=>go('home');$('#mobile-saved').onclick=()=>go('saved');$('#course-home').onclick=()=>go('home');$('#mobile-topics').onclick=()=>document.body.classList.contains('nav-open')?closeNavigation():openNavigation();$('#scrim').onclick=closeNavigation;
@@ -215,7 +232,7 @@ function vizShell(el,title,desc,inner){el.className='viz';el.innerHTML=`<div cla
 function slotsHTML(values,highlight=[],visited=[],deleted=[]){return `<div class="slot-row">${values.map((v,i)=>`<div class="slot ${highlight.includes(i)?'highlight':''} ${visited.includes(i)?'visited':''} ${deleted.includes(i)?'deleted':''}"><small>${i}</small><b>${v===null?'·':v}</b></div>`).join('')}</div><p class="slot-label">Slot numbers above · stored keys below</p>`;}
 function mountVisualization(el){
  const type=el.dataset.viz;
- if(['memory-layout','graph-search','prefix-scan'].includes(type)){mountSyllabusVisualization(el);return;}
+ if(['memory-layout','graph-search','prefix-scan','assignment-mpi-grid'].includes(type)){mountSyllabusVisualization(el);return;}
  if(type==='hash'){
   const q=vizShell(el,'A key becomes a place to look','Change the key. The rule always picks one of seven slots.',`<div class="viz-controls"><label>Key <input type="number" value="24" min="0" max="999999" step="1" class="key-input"></label><span class="quiet">Table size: 7</span></div><div class="viz-formula"></div><div class="slot-area"></div>`);
   const update=()=>{const k=Number(q('input').value);if(!Number.isSafeInteger(k)||k<0){q('.viz-result').textContent='Use a nonnegative whole number.';return;}const j=k%7;q('.viz-formula').textContent=`${k} % 7 = ${j}`;q('.slot-area').innerHTML=slotsHTML(Array.from({length:7},(_,i)=>i===j?k:null),[j]);q('.viz-result').textContent=`${k} = ${Math.floor(k/7)} × 7 + ${j}. Look in slot ${j}. Try adding 7 to the key: it chooses the same slot.`;};q('input').addEventListener('input',update);update();

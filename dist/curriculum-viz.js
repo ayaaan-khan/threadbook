@@ -5,7 +5,9 @@ LESSONS.find(l=>l.id==='prefix').body += h('Use the previous round, not partly u
 
 function mountSyllabusVisualization(el){
  const type=el.dataset.viz;
- if(type==='memory-layout'){
+ if(type==='assignment-mpi-grid'){
+  mountAssignmentMpiGrid(el);
+ }else if(type==='memory-layout'){
   const q=vizShell(el,'A row, a column, one byte address','Zero-based indices. Address = 1000 + 8 × (row × 3 + column).',`<div class="viz-controls"><label>Row <select class="row"><option>0</option><option>1</option></select></label><label>Column <select class="column"><option>0</option><option>1</option><option>2</option></select></label></div><div class="memory-grid"></div><div class="viz-formula"></div>`);
   const update=()=>{const r=+q('.row').value,c=+q('.column').value,offset=r*3+c;q('.memory-grid').innerHTML=Array.from({length:6},(_,i)=>`<div class="slot ${i===offset?'highlight':''}"><small>A[${Math.floor(i/3)}][${i%3}]</small><b>${1000+8*i}</b></div>`).join('');q('.viz-formula').textContent=`1000 + 8 × (${r} × 3 + ${c}) = ${1000+8*offset}`;q('.viz-result').textContent=`Skip ${r} full rows of 3 values, then ${c} more values. That is ${offset} elements or ${8*offset} bytes from the base. The stored values themselves are unspecified.`;};q('.row').onchange=update;q('.column').onchange=update;update();
  }else if(type==='prefix-scan'){
@@ -23,4 +25,94 @@ function mountSyllabusVisualization(el){
   const reset=()=>{dist=[0,Infinity,Infinity,Infinity,Infinity];settled=new Set();parents=Array(5).fill(null);round=0;draw();q('.viz-result').textContent=q('select').value==='weighted'?'Dijkstra’s rule: choose the unsettled vertex with smallest tentative total weight.':'BFS objective: treat every edge as cost 1. The displayed original weights are ignored for this calculation.';};
   q('.step').onclick=()=>{let u=-1;for(let i=0;i<5;i++)if(!settled.has(i)&&(u===-1||dist[i]<dist[u]))u=i;if(u<0||!Number.isFinite(dist[u]))return;settled.add(u);round++;const weighted=q('select').value==='weighted';const updates=[];for(const [a,b,w] of edges)if(a===u&&!settled.has(b)){const candidate=dist[u]+(weighted?w:1);if(candidate<dist[b]){dist[b]=candidate;parents[b]=u;updates.push(`${names[b]} = ${candidate}`);}}draw();q('.viz-result').textContent=`Step ${round}: settle ${names[u]} at distance ${dist[u]}. ${updates.length?'Improve '+updates.join(', ')+'.':'No tentative distance improves.'} ${settled.size===5?(weighted?'Minimum-weight route to E is A–C–B–D–E, total 7.':'A–C–E uses 2 edges, but its original weight is 10. Fewest edges is not least weight.'):''}`;};q('select').onchange=reset;q('.reset').onclick=reset;reset();
  }
+}
+
+function mountAssignmentMpiGrid(el){
+ const configs=[
+  {label:'8 × 8 matrix · 2 × 2 illustration',n:8,rows:2,cols:2,k:1,r:1,c:1},
+  {label:'7 vertices · 2 × 3 smoke grid',n:7,rows:2,cols:3,k:4,r:0,c:1},
+  {label:'1,000 vertices · TA sample · 8 × 4',n:1000,rows:8,cols:4,k:375,r:5,c:3},
+  {label:'20,000 vertices · 32 ranks · 8 × 4',n:20000,rows:8,cols:4,k:8750,r:5,c:3},
+  {label:'20,000 vertices · 64 ranks · 8 × 8',n:20000,rows:8,cols:8,k:8750,r:5,c:6},
+  {label:'20,000 vertices · 128 ranks · 8 × 16',n:20000,rows:8,cols:16,k:8750,r:5,c:13}
+ ];
+ const q=vizShell(el,'Follow both pivot broadcasts','Choose a run, change the intermediate vertex k, and tap any process block. Swipe sideways to see all columns on wider grids.',
+  `<div class="viz-controls">
+    <label>Run <select class="mpi-grid-config">${configs.map((config,index)=>`<option value="${index}">${config.label}</option>`).join('')}</select></label>
+    <label>Vertex k <input class="mpi-grid-k" type="number" min="0" step="1" inputmode="numeric"></label>
+  </div>
+  <div class="mpi-grid-viewport"><div class="mpi-block-grid" role="group" aria-label="Select a process by its row and column"></div></div>
+  <div class="mpi-grid-legend">
+    <span class="mpi-column-key">↓ pivot row source</span>
+    <span class="mpi-row-key">→ pivot column source</span>
+    <span>● selected rank</span>
+  </div>`);
+ el.classList.add('mpi-grid-viz');
+ const configSelect=q('.mpi-grid-config'),kInput=q('.mpi-grid-k');
+ const grid=q('.mpi-block-grid'),viewport=q('.mpi-grid-viewport'),result=q('.viz-result');
+ const name=(row,col)=>`P(${row},${col})`;
+ const begin=(coord,n,parts)=>Math.floor(coord*n/parts);
+ const owner=(index,n,parts)=>Math.floor(((index+1)*parts-1)/n);
+ let config,row,col,buttons;
+
+ function update(){
+  const {n,rows,cols}=config;
+  const k=kInput.valueAsNumber;
+  if(!Number.isInteger(k)||k<0||k>=n){
+   result.textContent=`Enter a whole vertex index from 0 through ${n-1}.`;
+   return;
+  }
+  const pr=owner(k,n,rows),pc=owner(k,n,cols);
+  const r0=begin(row,n,rows),r1=begin(row+1,n,rows);
+  const c0=begin(col,n,cols),c1=begin(col+1,n,cols);
+  const nr=r1-r0,nc=c1-c0;
+  buttons.forEach((button,index)=>{
+   const r=Math.floor(index/cols),c=index%cols;
+   const isSelected=r===row&&c===col;
+   const sendsRow=r===pr&&c===col;
+   const sendsCol=r===row&&c===pc;
+   button.classList.toggle('mpi-in-column',c===col);
+   button.classList.toggle('mpi-in-row',r===row);
+   button.classList.toggle('mpi-row-source',sendsRow);
+   button.classList.toggle('mpi-col-source',sendsCol);
+   button.setAttribute('aria-pressed',String(isSelected));
+   button.setAttribute('aria-label',name(r,c)+(sendsRow?', pivot row source':'')+(sendsCol?', pivot column source':''));
+   button.lastElementChild.textContent=(sendsRow?'↓':'')+(sendsCol?'→':'')+(isSelected?'●':'');
+  });
+  result.textContent=[
+   `${name(row,col)} stores rows ${r0}–${r1-1} and columns ${c0}–${c1-1} (${nr} × ${nc}). At k=${k}, pr=${pr} and pc=${pc}.`,
+   `↓ col_comm has ${rows} ranks. ${name(pr,col)} is local root ${pr} and supplies ${nc} entries of D[k,j].`,
+   `→ row_comm has ${cols} ranks. ${name(row,pc)} is local root ${pc} and supplies ${nr} entries of D[i,k].`
+  ].join('\n');
+ }
+
+ function loadConfig(){
+  config=configs[Number(configSelect.value)];
+  const {n,rows,cols,k,r,c}=config;
+  row=r;
+  col=c;
+  kInput.max=n-1;
+  kInput.value=k;
+  grid.style.setProperty('--mpi-columns',cols);
+  buttons=Array.from({length:rows*cols},(_,index)=>{
+   const r=Math.floor(index/cols),c=index%cols;
+   const button=document.createElement('button');
+   button.type='button';
+   button.innerHTML=`<span>${r},${c}</span><span class="mpi-block-symbols" aria-hidden="true"></span>`;
+   button.onclick=()=>{
+    row=r;
+    col=c;
+    update();
+   };
+   return button;
+  });
+  grid.replaceChildren(...buttons);
+  const selected=buttons[row*cols+col];
+  viewport.scrollLeft=selected.offsetLeft-(viewport.clientWidth-selected.offsetWidth)/2;
+  update();
+ }
+
+ configSelect.onchange=loadConfig;
+ kInput.oninput=update;
+ loadConfig();
 }

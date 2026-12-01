@@ -17,7 +17,7 @@ const COURSE_SECTIONS = [
   {name:'Parallel Quicksort',icon:'tree',ids:['parallel-sort']},
   {name:'PRAM',icon:'cpu',ids:['pram']},
   {name:'Prefix Computations',icon:'notes',ids:['prefix']},
-  {name:'Assignment · Viva preparation',icon:'notes',ids:['assignment-run','assignment-openmp','assignment-mpi','assignment-mpi-code']}
+  {name:'Assignment · Viva preparation',icon:'notes',ids:['assignment-run','assignment-openmp','assignment-mpi','assignment-mpi-communicators','assignment-mpi-code']}
  ]}
 ];
 const GROUPS=COURSE_SECTIONS.flatMap(section=>section.modules.map(module=>({...module,section:section.name})));

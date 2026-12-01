@@ -459,6 +459,37 @@ dialog::backdrop{background:#0009;backdrop-filter:blur(7px)}
 .exam-table-wrap th{font-weight:500;background:var(--sidebar);color:var(--muted);white-space:nowrap}
 .exam-table-wrap tr:last-child td{border-bottom:0}
 .exam-table-wrap tr>*:last-child{border-right:0}
+
+.mpi-grid-viz .viz-controls select{min-width:0;max-width:100%}
+.mpi-grid-viz .viz-controls label{max-width:100%;flex-wrap:wrap}
+.mpi-grid-viewport{max-width:100%;overflow-x:auto;padding:4px;overscroll-behavior-x:contain}
+.mpi-block-grid{
+ position:relative;
+ display:grid;
+ grid-template-columns:repeat(var(--mpi-columns),minmax(2.65rem,1fr));
+ width:max(100%,calc(var(--mpi-columns) * 2.9rem));
+ gap:.25rem;
+}
+.mpi-block-grid button{
+ display:grid;
+ place-content:center;
+ min-height:2.6rem;
+ padding:2px;
+ border:1px solid var(--line);
+ border-radius:5px;
+ background:var(--surface);
+ color:var(--text);
+ font:.7rem/1.15 var(--font-mono),monospace;
+}
+.mpi-block-grid .mpi-in-column,.mpi-column-key{background:color-mix(in srgb,var(--purple) 15%,var(--surface))}
+.mpi-block-grid .mpi-in-row,.mpi-row-key{background:color-mix(in srgb,var(--signal) 15%,var(--surface))}
+.mpi-block-grid .mpi-row-source{border-color:var(--purple)}
+.mpi-block-grid .mpi-col-source{border-color:var(--signal)}
+.mpi-block-grid button[aria-pressed="true"]{border-color:var(--text);box-shadow:inset 0 0 0 1px var(--text)}
+.mpi-block-symbols{min-height:1em;text-align:center;font-weight:700}
+.mpi-grid-legend{display:flex;flex-wrap:wrap;gap:.35rem;font-size:.75rem;color:var(--text);margin:.55rem 0}
+.mpi-grid-legend span{border:1px solid var(--line);border-radius:4px;padding:.2rem .35rem}
+.mpi-grid-viz .viz-result{white-space:pre-line;line-height:1.6}
 .exam-pitfall{background:var(--mint);color:var(--mint-text);padding:20px;border-radius:7px;font-size:.9em;margin-top:20px}
 .exam-pitfall strong{font-weight:500;font-family:'Oxanium',sans-serif}
 .exam-pitfall p{padding:0;margin-top:8px}
@@ -3675,12 +3706,84 @@ LESSONS.push(
  p('If there is only one MPI process, line 84 calls the simple sequential floyd() helper. Otherwise, line 85 loops over every intermediate vertex k. Lines 86–90 determine the process row and process column that own k. Ranks in the owning process row copy their local segment of matrix row k into pivot_row. Ranks in the owning process column copy their local segment of column k into pivot_col. Both copies are made before any rank updates its block, so each iteration uses a consistent pivot.')+
  p('At line 93, MPI_Bcast sends each row segment down a process column. col_comm contains ranks with the same process-column coordinate and varying process-row coordinate; pr is the root coordinate in that communicator. At line 94, MPI_Bcast sends each column segment across a process row; row_comm contains ranks with the same process-row coordinate and varying process-column coordinate; pc is its root. The collective call order is the same on all ranks for every k, so no separate global barrier is needed each iteration.')+
  code(`Distance dik = pivot_col[i];\nDistance candidate = dik + pivot_row[j];\nif (candidate < row[j]) row[j] = candidate;`, 'C · local block update')+
+ p('To trace the calls on your actual process grids, open <a href="#assignment-mpi-communicators">MPI communicators and broadcasts</a>.')+
  p('Lines 95–103 perform that update for the local block only. For each local row i, dik is D[global_i,k]. If it is NO_PATH, no route through k can begin from that row, so the row is skipped. Otherwise, each local column j tests dik plus the broadcast D[k,global_j] value. If smaller, it replaces the local D[global_i,global_j]. Every block therefore updates a different part of the global matrix while using the same pivot information.')+
  p('The arithmetic work is O(N³) overall. With P processes the ideal arithmetic work per rank is about N³/P, but each of N pivot rounds has communication and synchronization costs. The output and input are large too, which is why the code times compute and file I/O separately.')+
  h('Timing and shutdown, lines 105–123')+
  p('Line 105 stops the compute timer after all pivot rounds. A barrier aligns ranks before output timing; it is outside the compute interval. matrix_io writes each rank’s block. Another barrier ensures writes finish before output time is recorded. Each rank reports compute, input, output, and total time; MPI_Reduce with MPI_MAX makes rank zero report the slowest rank’s time for each phase, since the whole job cannot finish before its slowest rank. Rank zero prints one CSV row. Finally, each rank frees its arrays and communicators, then MPI_Finalize closes the MPI program.')+
  p('A good viva explanation: “The matrix is distributed in 2D blocks. For each k, the owning process row broadcasts its pivot-row segment down columns, and the owning process column broadcasts its pivot-column segment across rows. Each rank then relaxes the distances in its own block. The k iterations stay ordered; the broadcasts distribute the data needed for each step.”'),
  sources:sources(['MPI Standard 4.1','https://www.mpi-forum.org/docs/mpi-4.1/mpi41-report.pdf'])},
+ {id:'assignment-mpi-communicators',group:'Assignment · Viva preparation',title:'Follow the MPI broadcasts through your process grids',short:'MPI communicators and broadcasts',desc:'Trace the two pivot broadcasts on the 32-, 64-, and 128-rank runs, the TA sample, and the uneven smoke grid.',accent:'cyan',viva:true,body:
+ h('Try one rank and one pivot')+
+ p('A rank is one MPI process. It stores one rectangular block of the distance matrix. In the diagram, P(r,c) names a rank by its process row r and process column c. Select a rank and look for the two workers supplying its pivot data.')+
+ '<div data-viz="assignment-mpi-grid"></div>'+
+ h('How MPI_Comm_split numbers the groups')+
+ code(`int dims[2] = {o.rows, o.cols}, periods[2] = {0, 0};
+MPI_Comm grid, row_comm, col_comm;
+check(MPI_Cart_create(MPI_COMM_WORLD, 2, dims, periods, 0, &grid));
+int coords[2];
+check(MPI_Cart_coords(grid, rank, 2, coords));`, 'C · floyd_mpi.c, lines 65–69')+
+ p('MPI_Cart_create arranges the ranks into a logical grid. The final 0 argument before &grid keeps the original rank order. MPI_Cart_coords gives this worker its process row and column. Each rank then takes part in both splits.')+
+ code(`check(MPI_Comm_split(grid, coords[0], coords[1], &row_comm));
+check(MPI_Comm_split(grid, coords[1], coords[0], &col_comm));`, 'C · floyd_mpi.c, lines 73–74')+
+ p('The second argument is the <strong>color</strong>. Ranks with the same color join the same group. The third is the <strong>key</strong>, which sets the order within that group. In row_comm the color is the process row and the key is the process column, so P(r,c) has local rank c. In col_comm the color is the process column and the key is the process row, so P(r,c) has local rank r.')+
+ worked('What does root 0 mean to P(1,1) in a 2 × 2 grid?', [
+  'Its row_comm is [P(1,0), P(1,1)]. Root 0 in this group is P(1,0).',
+  'Its col_comm is [P(0,1), P(1,1)]. Root 0 in this group is P(0,1).'
+ ], 'A root number identifies a sender within the communicator passed to that call.')+
+ h('Who owns row k and column k?')+
+ code(`static int begin(int coord, int n, int parts) { return (int)((int64_t)coord*n/parts); }
+static int owner(int index, int n, int parts) { return (int)(((int64_t)(index+1)*parts-1)/n); }`, 'C · floyd_mpi.c, lines 15–16')+
+ code(`int r0 = begin(coords[0], o.n, o.rows), c0 = begin(coords[1], o.n, o.cols);
+int nr = begin(coords[0]+1, o.n, o.rows)-r0;
+int nc = begin(coords[1]+1, o.n, o.cols)-c0;`, 'C · floyd_mpi.c, lines 70–72')+
+ p('begin gives the first matrix index in a process band. Using the next band’s start as an exclusive end, a rank stores rows [r0, r0 + nr) and columns [c0, c0 + nc). owner finds the band containing a given index. At the start of each step, the solver calls owner twice, once for the row bands and once for the column bands.')+
+ code(`int pr = owner(k, o.n, o.rows), pc = owner(k, o.n, o.cols);
+if (coords[0] == pr)
+    memcpy(pivot_row, d+(size_t)(k-r0)*nc, nc*sizeof(Distance));
+if (coords[1] == pc)
+    for (int i = 0; i < nr; ++i) pivot_col[i] = d[(size_t)i*nc+(k-c0)];`, 'C · floyd_mpi.c, lines 86–90')+
+ p('The matrix block d is stored row by row. A root at P(pr,c) converts global row k into local row k−r0 and copies nc adjacent values into pivot_row. A root at P(r,pc) converts k into local column k−c0 and takes one value from each of its nr rows into pivot_col.')+
+ h('Trace the two broadcasts and the local update')+
+ code(`check(MPI_Bcast(pivot_row, nc, MPI_INT32_T, pr, col_comm));
+check(MPI_Bcast(pivot_col, nr, MPI_INT32_T, pc, row_comm));`, 'C · floyd_mpi.c, lines 93–94')+
+ p('Each member calls both broadcasts. In a process column, P(pr,c) supplies D[k,j] for all the destination columns that group stores. Its local rank in col_comm is pr, and every member expects nc values. In a process row, P(r,pc) supplies D[i,k] for all the source rows that group stores. Its local rank in row_comm is pc, and every member expects nr values. Different groups can have different counts on an uneven grid.')+
+ code(`for (int i = 0; i < nr; ++i) {
+    Distance dik = pivot_col[i];
+    if (dik == NO_PATH) continue;
+    Distance *row = d+(size_t)i*nc;
+    for (int j = 0; j < nc; ++j) {
+        Distance candidate = dik+pivot_row[j];
+        if (candidate < row[j]) row[j] = candidate;
+    }
+}`, 'C · floyd_mpi.c, lines 95–103')+
+ p('For the 8 × 8 illustration, pick k=1 and P(1,1). To update D[6,7], the rank reads pivot_col[2] from P(1,0) and pivot_row[3] from P(0,1). If the two legs cost 3 and 4 and the old distance is 10, it writes 7. Those example weights are illustrative. Inside each rank these are ordinary C loops. Other ranks run the same code on their own blocks concurrently.')+
+ p('Each rank finishes its local update for k before supplying pivot data for k+1. The broadcasts give each rank complete buffers before it uses them, and members call the collectives in matching order. This preserves the data dependencies without a whole-grid barrier for every k. A broadcast can return on one rank while other ranks are still inside the collective.')+
+ h('Three full-size runs, one distance to trace')+
+ p('Take the same intermediate vertex k=8,750 and target distance D[13,200, 17,200] on all three grids. Its row is in process band 5, since the row bands all have 2,500 entries. The column band changes with the grid. The numbers below trace ownership, so you can use them without knowing the graph’s edge weights.')+
+ examTable(['Ranks / grid','Local block','Owner of target','Pivot row sender','Pivot column sender'], [
+  ['32 / 8 × 4','2,500 × 5,000','P(5,3)','P(3,3)','P(5,1)'],
+  ['64 / 8 × 8','2,500 × 2,500','P(5,6)','P(3,6)','P(5,3)'],
+  ['128 / 8 × 16','2,500 × 1,250','P(5,13)','P(3,13)','P(5,7)']
+ ])+
+ worked('Why does the second root change as you add ranks?', [
+  'Row k=8,750 is always in row band 3, covering indices 7,500 through 9,999. The first broadcast always uses local root pr=3 and has 8 members.',
+  'Column k=8,750 is in column band 1, 3, or 7, respectively. On the 128-rank grid, 8,750 is exactly the first index of band 7. The second broadcast therefore uses local root pc=7 in the 16-member row communicator.',
+  'On the 128-rank grid P(5,13) starts at row 12,500 and column 16,250. It updates local cell [700,950] using pivot_col[700] and pivot_row[950].'
+ ], 'The process row coordinate stays the same across these grids. Finer column bands change the column root and reduce the number of entries each worker updates.')+
+ h('The 1,000-vertex TA sample and the uneven smoke grid')+
+ worked('TA sample on 32 ranks in an 8 × 4 grid', [
+  'Each block has 125 rows and 250 columns. For k=375, row band 3 starts exactly at 375, while column band 1 covers 250 through 499.',
+  'D[690,880] belongs to P(5,3). It receives 250 row entries from P(3,3) and 125 column entries from P(5,1).',
+  'Its local coordinates are [65,130], so it uses pivot_col[65] and pivot_row[130].'
+ ], 'The sample uses the same two broadcasts as the full 32-rank run, with smaller buffers.')+
+ worked('Generated 7-vertex smoke input on 6 ranks in a 2 × 3 grid', [
+  'Row boundaries are 0, 3, 7. Column boundaries are 0, 2, 4, 7. The last row band has 4 rows and the last column band has 3 columns.',
+  'For k=4, pr=1 and pc=2. D[1,3] is in P(0,1), which receives its 2 row entries from P(1,1) and its 3 column entries from P(0,2).'
+ ], 'Ranks in the same group agree on the relevant buffer length even when blocks differ in size.')+
+ p('The one-rank case takes the floyd() branch before the distributed loop. It works on the entire matrix and skips both pivot broadcasts. The performance baseline was the separate sequential executable using that same kernel.')+
+ exercise('On the 8 × 16 grid, who sends to P(5,13) if k moves from 8,749 to 8,750?', 'Check the start of row band 3 and of column band 7.', 'The pivot row sender stays P(3,13), because both values of k are in row band 3. The pivot column sender changes from P(5,6) to P(5,7), because column band 7 begins at 8,750.'),
+ sources:sources(['MPI 4.1 · Communicator constructors','https://www.mpi-forum.org/docs/mpi-4.1/mpi41-report/node188.htm'],['MPI 4.1 · Collective ordering and synchronization','https://www.mpi-forum.org/docs/mpi-4.1/mpi41-report/node172.htm'])},
  {id:'assignment-mpi-code',group:'Assignment · Viva preparation',title:'MPI input/output, safety checks, and viva questions',short:'MPI file format and code details',desc:'Read graph.h and the matrix I/O helper; understand the sentinel, exact output layout, validation, performance counters, and common viva questions.',accent:'cyan',viva:true,body:
  h('What graph.h defines')+
  p('graph.h is shared by the sequential and MPI solvers. Lines 13–18 define NO_PATH as 1,000,000,000, Distance as a signed 32-bit integer, and Options as N, process-grid rows and columns, and file paths. fail() prints an error and aborts; memory() checks allocation-size overflow; integer() parses command-line integers. options() reads --n, --rows, --cols, --input, and --output, checks dimensions and paths, and rejects using the same input and output filename.')+
@@ -3721,7 +3824,7 @@ const COURSE_SECTIONS = [
   {name:'Parallel Quicksort',icon:'tree',ids:['parallel-sort']},
   {name:'PRAM',icon:'cpu',ids:['pram']},
   {name:'Prefix Computations',icon:'notes',ids:['prefix']},
-  {name:'Assignment · Viva preparation',icon:'notes',ids:['assignment-run','assignment-openmp','assignment-mpi','assignment-mpi-code']}
+  {name:'Assignment · Viva preparation',icon:'notes',ids:['assignment-run','assignment-openmp','assignment-mpi','assignment-mpi-communicators','assignment-mpi-code']}
  ]}
 ];
 const GROUPS=COURSE_SECTIONS.flatMap(section=>section.modules.map(module=>({...module,section:section.name})));
@@ -3921,7 +4024,9 @@ LESSONS.find(l=>l.id==='prefix').body += h('Use the previous round, not partly u
 
 function mountSyllabusVisualization(el){
  const type=el.dataset.viz;
- if(type==='memory-layout'){
+ if(type==='assignment-mpi-grid'){
+  mountAssignmentMpiGrid(el);
+ }else if(type==='memory-layout'){
   const q=vizShell(el,'A row, a column, one byte address','Zero-based indices. Address = 1000 + 8 × (row × 3 + column).',`<div class="viz-controls"><label>Row <select class="row"><option>0</option><option>1</option></select></label><label>Column <select class="column"><option>0</option><option>1</option><option>2</option></select></label></div><div class="memory-grid"></div><div class="viz-formula"></div>`);
   const update=()=>{const r=+q('.row').value,c=+q('.column').value,offset=r*3+c;q('.memory-grid').innerHTML=Array.from({length:6},(_,i)=>`<div class="slot ${i===offset?'highlight':''}"><small>A[${Math.floor(i/3)}][${i%3}]</small><b>${1000+8*i}</b></div>`).join('');q('.viz-formula').textContent=`1000 + 8 × (${r} × 3 + ${c}) = ${1000+8*offset}`;q('.viz-result').textContent=`Skip ${r} full rows of 3 values, then ${c} more values. That is ${offset} elements or ${8*offset} bytes from the base. The stored values themselves are unspecified.`;};q('.row').onchange=update;q('.column').onchange=update;update();
  }else if(type==='prefix-scan'){
@@ -3939,6 +4044,96 @@ function mountSyllabusVisualization(el){
   const reset=()=>{dist=[0,Infinity,Infinity,Infinity,Infinity];settled=new Set();parents=Array(5).fill(null);round=0;draw();q('.viz-result').textContent=q('select').value==='weighted'?'Dijkstra’s rule: choose the unsettled vertex with smallest tentative total weight.':'BFS objective: treat every edge as cost 1. The displayed original weights are ignored for this calculation.';};
   q('.step').onclick=()=>{let u=-1;for(let i=0;i<5;i++)if(!settled.has(i)&&(u===-1||dist[i]<dist[u]))u=i;if(u<0||!Number.isFinite(dist[u]))return;settled.add(u);round++;const weighted=q('select').value==='weighted';const updates=[];for(const [a,b,w] of edges)if(a===u&&!settled.has(b)){const candidate=dist[u]+(weighted?w:1);if(candidate<dist[b]){dist[b]=candidate;parents[b]=u;updates.push(`${names[b]} = ${candidate}`);}}draw();q('.viz-result').textContent=`Step ${round}: settle ${names[u]} at distance ${dist[u]}. ${updates.length?'Improve '+updates.join(', ')+'.':'No tentative distance improves.'} ${settled.size===5?(weighted?'Minimum-weight route to E is A–C–B–D–E, total 7.':'A–C–E uses 2 edges, but its original weight is 10. Fewest edges is not least weight.'):''}`;};q('select').onchange=reset;q('.reset').onclick=reset;reset();
  }
+}
+
+function mountAssignmentMpiGrid(el){
+ const configs=[
+  {label:'8 × 8 matrix · 2 × 2 illustration',n:8,rows:2,cols:2,k:1,r:1,c:1},
+  {label:'7 vertices · 2 × 3 smoke grid',n:7,rows:2,cols:3,k:4,r:0,c:1},
+  {label:'1,000 vertices · TA sample · 8 × 4',n:1000,rows:8,cols:4,k:375,r:5,c:3},
+  {label:'20,000 vertices · 32 ranks · 8 × 4',n:20000,rows:8,cols:4,k:8750,r:5,c:3},
+  {label:'20,000 vertices · 64 ranks · 8 × 8',n:20000,rows:8,cols:8,k:8750,r:5,c:6},
+  {label:'20,000 vertices · 128 ranks · 8 × 16',n:20000,rows:8,cols:16,k:8750,r:5,c:13}
+ ];
+ const q=vizShell(el,'Follow both pivot broadcasts','Choose a run, change the intermediate vertex k, and tap any process block. Swipe sideways to see all columns on wider grids.',
+  `<div class="viz-controls">
+    <label>Run <select class="mpi-grid-config">${configs.map((config,index)=>`<option value="${index}">${config.label}</option>`).join('')}</select></label>
+    <label>Vertex k <input class="mpi-grid-k" type="number" min="0" step="1" inputmode="numeric"></label>
+  </div>
+  <div class="mpi-grid-viewport"><div class="mpi-block-grid" role="group" aria-label="Select a process by its row and column"></div></div>
+  <div class="mpi-grid-legend">
+    <span class="mpi-column-key">↓ pivot row source</span>
+    <span class="mpi-row-key">→ pivot column source</span>
+    <span>● selected rank</span>
+  </div>`);
+ el.classList.add('mpi-grid-viz');
+ const configSelect=q('.mpi-grid-config'),kInput=q('.mpi-grid-k');
+ const grid=q('.mpi-block-grid'),viewport=q('.mpi-grid-viewport'),result=q('.viz-result');
+ const name=(row,col)=>`P(${row},${col})`;
+ const begin=(coord,n,parts)=>Math.floor(coord*n/parts);
+ const owner=(index,n,parts)=>Math.floor(((index+1)*parts-1)/n);
+ let config,row,col,buttons;
+
+ function update(){
+  const {n,rows,cols}=config;
+  const k=kInput.valueAsNumber;
+  if(!Number.isInteger(k)||k<0||k>=n){
+   result.textContent=`Enter a whole vertex index from 0 through ${n-1}.`;
+   return;
+  }
+  const pr=owner(k,n,rows),pc=owner(k,n,cols);
+  const r0=begin(row,n,rows),r1=begin(row+1,n,rows);
+  const c0=begin(col,n,cols),c1=begin(col+1,n,cols);
+  const nr=r1-r0,nc=c1-c0;
+  buttons.forEach((button,index)=>{
+   const r=Math.floor(index/cols),c=index%cols;
+   const isSelected=r===row&&c===col;
+   const sendsRow=r===pr&&c===col;
+   const sendsCol=r===row&&c===pc;
+   button.classList.toggle('mpi-in-column',c===col);
+   button.classList.toggle('mpi-in-row',r===row);
+   button.classList.toggle('mpi-row-source',sendsRow);
+   button.classList.toggle('mpi-col-source',sendsCol);
+   button.setAttribute('aria-pressed',String(isSelected));
+   button.setAttribute('aria-label',name(r,c)+(sendsRow?', pivot row source':'')+(sendsCol?', pivot column source':''));
+   button.lastElementChild.textContent=(sendsRow?'↓':'')+(sendsCol?'→':'')+(isSelected?'●':'');
+  });
+  result.textContent=[
+   `${name(row,col)} stores rows ${r0}–${r1-1} and columns ${c0}–${c1-1} (${nr} × ${nc}). At k=${k}, pr=${pr} and pc=${pc}.`,
+   `↓ col_comm has ${rows} ranks. ${name(pr,col)} is local root ${pr} and supplies ${nc} entries of D[k,j].`,
+   `→ row_comm has ${cols} ranks. ${name(row,pc)} is local root ${pc} and supplies ${nr} entries of D[i,k].`
+  ].join('\n');
+ }
+
+ function loadConfig(){
+  config=configs[Number(configSelect.value)];
+  const {n,rows,cols,k,r,c}=config;
+  row=r;
+  col=c;
+  kInput.max=n-1;
+  kInput.value=k;
+  grid.style.setProperty('--mpi-columns',cols);
+  buttons=Array.from({length:rows*cols},(_,index)=>{
+   const r=Math.floor(index/cols),c=index%cols;
+   const button=document.createElement('button');
+   button.type='button';
+   button.innerHTML=`<span>${r},${c}</span><span class="mpi-block-symbols" aria-hidden="true"></span>`;
+   button.onclick=()=>{
+    row=r;
+    col=c;
+    update();
+   };
+   return button;
+  });
+  grid.replaceChildren(...buttons);
+  const selected=buttons[row*cols+col];
+  viewport.scrollLeft=selected.offsetLeft-(viewport.clientWidth-selected.offsetWidth)/2;
+  update();
+ }
+
+ configSelect.onchange=loadConfig;
+ kInput.oninput=update;
+ loadConfig();
 }
 
 // Keep the live study view scoped to the portions identified for the final.
@@ -4135,9 +4330,9 @@ function makeReadingCarousel(body,lesson,index,done,saved){
  const backdrop=document.createElement('div');backdrop.className='reader-menu-backdrop';backdrop.hidden=true;backdrop.setAttribute('aria-hidden','true');
  const menu=document.createElement('nav');menu.className='reader-menu';menu.hidden=true;menu.setAttribute('aria-label','Reading controls');
  menu.innerHTML=`<div class="reader-menu-title">${escapeHTML(lesson.title)}</div><button type="button" data-reader-step="-1">Previous card</button><button type="button" data-reader-step="1">Next card</button><button type="button" id="reader-save" aria-pressed="${saved}">${saved?'Remove bookmark':'Save this lesson'}</button><button type="button" id="reader-complete" aria-pressed="${done}">${done?'Mark as still reading':'Mark lesson complete'}</button><button type="button" id="reader-settings">Comfort settings</button><button type="button" id="reader-home">Back to course</button>`;
- const track=document.createElement('div');track.className='reading-carousel';track.setAttribute('aria-label','Swipe up or down between lesson cards');
+ const track=document.createElement('div');track.className='reading-carousel';track.setAttribute('aria-label','Use the Up and Down arrow keys or swipe between lesson cards');track.setAttribute('aria-keyshortcuts','ArrowUp ArrowDown PageUp PageDown');
  const cards=[];const addCard=(html,label)=>{const card=document.createElement('section');card.className='reading-slide';card.setAttribute('aria-label',label);card.innerHTML=`<div class="reader-card-wrap">${html}</div>`;track.append(card);cards.push(card);};
- addCard(`<h1>${escapeHTML(lesson.title)}</h1><p class="reader-lede">${escapeHTML(lesson.desc)}</p><p class="reader-instruction">Swipe up anywhere for the next card</p>`,`Lesson introduction`);
+ addCard(`<h1>${escapeHTML(lesson.title)}</h1><p class="reader-lede">${escapeHTML(lesson.desc)}</p><p class="reader-instruction">Swipe or use ↑ and ↓ to move between cards</p>`,`Lesson introduction`);
  groups.forEach((group,i)=>{const container=document.createElement('div');container.className='reader-card-wrap';if(group.length){group.forEach(node=>container.append(node));}const card=document.createElement('section');card.className='reading-slide';card.setAttribute('aria-label',`Lesson section ${i+1} of ${groups.length}`);card.append(container);track.append(card);cards.push(card);});
  const problems=problemsForLesson(lesson.id);problems.forEach((problem,i)=>addCard(problemSlideHTML(problem),`Solved problem ${i+1} of ${problems.length}: ${problem.title}`));
  const finish=document.createElement('section');finish.className='reading-slide';finish.setAttribute('aria-label','Notes and lesson actions');const finishWrap=document.createElement('div');finishWrap.className='reader-card-wrap reader-finish';
@@ -4147,6 +4342,7 @@ function makeReadingCarousel(body,lesson,index,done,saved){
  let active=0,session=null,lastTap=0,raf=0,holdDirection=1,lastFrame=0,suppressClick=false,suppressClickTarget=null,suppressClickUntil=0,suppressTimer=0;const progressBar=progress.firstElementChild;
  const placeCards=(animate=true)=>{const speed=state.swipeSpeed||100,duration=Math.max(110,Math.min(430,22000/speed));cards.forEach((card,i)=>{card.style.transitionDuration=animate?`${duration}ms`:'0ms';card.style.transform=`translate3d(0,${(i-active)*100}%,0)`;card.inert=i!==active;});};
  const setActive=(n,animate=true)=>{const next=Math.max(0,Math.min(cards.length-1,n));if(next!==active){cards[active].scrollTop=0;active=next;}placeCards(animate);progressBar.style.width=`${(active+1)/cards.length*100}%`;menuButton.dataset.position=`${active+1} / ${cards.length}`;};
+ const step=delta=>setActive(active+delta);
  cards.forEach((card,i)=>{card.style.transform=`translate3d(0,${i*100}%,0)`;card.inert=i!==0;});progressBar.style.width=`${100/cards.length}%`;menuButton.dataset.position=`1 / ${cards.length}`;
  const stopScroll=()=>{cancelAnimationFrame(raf);raf=0;};
  const scrollFrame=()=>{if(!session?.scrolling)return;const now=performance.now(),dt=Math.min(45,now-lastFrame);lastFrame=now;cards[active].scrollTop+=holdDirection*(state.scrollSpeed||300)*dt/1000;raf=requestAnimationFrame(scrollFrame);};
@@ -4184,11 +4380,11 @@ function makeReadingCarousel(body,lesson,index,done,saved){
  track.addEventListener('wheel',e=>{const card=cards[active],delta=e.deltaY;if(delta>0&&card.scrollTop+card.clientHeight<card.scrollHeight-2)card.scrollTop+=delta;else if(delta<0&&card.scrollTop>0)card.scrollTop+=delta;else if(Math.abs(delta)>35)setActive(active+(delta>0?1:-1));e.preventDefault();},{passive:false});
  const setMenuOpen=open=>{menu.hidden=!open;backdrop.hidden=!open;menuButton.setAttribute('aria-expanded',String(open));};
  menuButton.addEventListener('click',()=>setMenuOpen(menu.hidden));backdrop.addEventListener('pointerdown',()=>setMenuOpen(false));backdrop.addEventListener('touchstart',()=>setMenuOpen(false),{passive:true});backdrop.addEventListener('click',()=>setMenuOpen(false));
- menu.querySelectorAll('[data-reader-step]').forEach(b=>b.onclick=()=>setActive(active+Number(b.dataset.readerStep)));
+ menu.querySelectorAll('[data-reader-step]').forEach(b=>b.onclick=()=>step(Number(b.dataset.readerStep)));
  menu.querySelector('#reader-home').onclick=()=>go('home');menu.querySelector('#reader-settings').onclick=()=>{setMenuOpen(false);openSettings();};
  menu.querySelector('#reader-save').onclick=()=>{const has=state.saved.includes(lesson.id);state.saved=has?state.saved.filter(id=>id!==lesson.id):[...state.saved,lesson.id];persist();menu.querySelector('#reader-save').textContent=has?'Save this lesson':'Remove bookmark';menu.querySelector('#reader-save').setAttribute('aria-pressed',String(!has));updateNavigation();};
  menu.querySelector('#reader-complete').onclick=()=>{const has=state.completed.includes(lesson.id);state.completed=has?state.completed.filter(id=>id!==lesson.id):[...state.completed,lesson.id];persist();const b=menu.querySelector('#reader-complete');b.textContent=has?'Mark lesson complete':'Mark as still reading';b.setAttribute('aria-pressed',String(!has));updateNavigation();};
- window.ThreadbookReader={step:setActive,home:()=>go('home')};
+ window.ThreadbookReader={step,home:()=>go('home')};
  const note=$('#lesson-note');if(note)note.addEventListener('input',e=>{state.notes[lesson.id]=e.target.value;persist();const status=$('#note-status');if(status)status.textContent=storageAvailable?'Your thought is saved in this browser.':'Export a backup to keep this thought.';});
  return stage;
 }
@@ -4231,7 +4427,23 @@ document.addEventListener('click',async e=>{
 $$('.close-dialog').forEach(b=>b.addEventListener('click',()=>b.closest('dialog').close()));
 $$('dialog').forEach(d=>d.addEventListener('click',e=>{const r=d.getBoundingClientRect();if(e.target===d&&(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom))d.close();}));
 $('#search-open').onclick=openSearch;$('#mobile-search').onclick=openSearch;$('#search-input').addEventListener('input',e=>search(e.target.value));
-document.addEventListener('keydown',e=>{if(e.key==='/'&&!['INPUT','TEXTAREA','SELECT'].includes(document.activeElement.tagName)&&!$('dialog[open]')){e.preventDefault();openSearch();}if(e.key==='Escape'){if(document.body.classList.contains('reader-open')){go('home');return;}closeNavigation();}if(document.body.classList.contains('reader-open')&&!$('dialog[open]')&&['ArrowDown','PageDown'].includes(e.key)){e.preventDefault();window.ThreadbookReader?.step(1);}if(document.body.classList.contains('reader-open')&&!$('dialog[open]')&&['ArrowUp','PageUp'].includes(e.key)){e.preventDefault();window.ThreadbookReader?.step(-1);}});
+document.addEventListener('keydown',e=>{
+ const reading=document.body.classList.contains('reader-open');
+ const field=e.target.closest?.('input, textarea, select, [contenteditable]:not([contenteditable="false"])');
+ const dialog=$('dialog[open]');
+ if(e.key==='/'&&!field&&!dialog){e.preventDefault();openSearch();}
+ if(e.key==='Escape'){
+  if(reading){go('home');return;}
+  closeNavigation();
+ }
+ if(!reading||dialog||field||e.defaultPrevented||e.altKey||e.ctrlKey||e.metaKey||e.shiftKey) return;
+ const next=e.key==='ArrowDown'||e.key==='PageDown';
+ const previous=e.key==='ArrowUp'||e.key==='PageUp';
+ if(next||previous){
+  e.preventDefault();
+  window.ThreadbookReader?.step(next?1:-1);
+ }
+});
 const openSettings=()=>{closeNavigation();applyPreferences();$('#settings-dialog').showModal();};
 $('.brand').addEventListener('click',e=>{e.preventDefault();closeNavigation();go('home');});
 $('#mobile-practice').onclick=()=>go('practice');$('#settings-open').onclick=openSettings;$('#mobile-settings').onclick=openSettings;$('#mobile-home').onclick=()=>go('home');$('#mobile-saved').onclick=()=>go('saved');$('#course-home').onclick=()=>go('home');$('#mobile-topics').onclick=()=>document.body.classList.contains('nav-open')?closeNavigation():openNavigation();$('#scrim').onclick=closeNavigation;
@@ -4247,7 +4459,7 @@ function vizShell(el,title,desc,inner){el.className='viz';el.innerHTML=`<div cla
 function slotsHTML(values,highlight=[],visited=[],deleted=[]){return `<div class="slot-row">${values.map((v,i)=>`<div class="slot ${highlight.includes(i)?'highlight':''} ${visited.includes(i)?'visited':''} ${deleted.includes(i)?'deleted':''}"><small>${i}</small><b>${v===null?'·':v}</b></div>`).join('')}</div><p class="slot-label">Slot numbers above · stored keys below</p>`;}
 function mountVisualization(el){
  const type=el.dataset.viz;
- if(['memory-layout','graph-search','prefix-scan'].includes(type)){mountSyllabusVisualization(el);return;}
+ if(['memory-layout','graph-search','prefix-scan','assignment-mpi-grid'].includes(type)){mountSyllabusVisualization(el);return;}
  if(type==='hash'){
   const q=vizShell(el,'A key becomes a place to look','Change the key. The rule always picks one of seven slots.',`<div class="viz-controls"><label>Key <input type="number" value="24" min="0" max="999999" step="1" class="key-input"></label><span class="quiet">Table size: 7</span></div><div class="viz-formula"></div><div class="slot-area"></div>`);
   const update=()=>{const k=Number(q('input').value);if(!Number.isSafeInteger(k)||k<0){q('.viz-result').textContent='Use a nonnegative whole number.';return;}const j=k%7;q('.viz-formula').textContent=`${k} % 7 = ${j}`;q('.slot-area').innerHTML=slotsHTML(Array.from({length:7},(_,i)=>i===j?k:null),[j]);q('.viz-result').textContent=`${k} = ${Math.floor(k/7)} × 7 + ${j}. Look in slot ${j}. Try adding 7 to the key: it chooses the same slot.`;};q('input').addEventListener('input',update);update();

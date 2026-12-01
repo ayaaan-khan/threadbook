@@ -8,7 +8,7 @@ const modelCode=scripts.map((name,i)=>['app.js','exam-ui.js','sync.js'].includes
 const data=vm.runInNewContext(modelCode+';({LESSONS,GLOSSARY,EXAM_PROBLEMS,COURSE_SECTIONS,GROUPS,COURSE_DOCUMENTS});');
 const ids=new Set(data.LESSONS.map(l=>l.id));
 assert.equal(ids.size,data.LESSONS.length,'Unique lesson IDs');
-assert.equal(ids.size,39,'Final-exam lessons plus four assignment viva lessons');
+assert.equal(ids.size,40,'Final-exam lessons plus five assignment viva lessons');
 assert.equal(data.EXAM_PROBLEMS.length,97,'Complete in-scope worked-problem set');
 for(const id of ['graphs','traversals','shortest-paths','negative-paths','strategies','dynamic-programming','spark','parallel-search','gaussian'])assert(!ids.has(id),'Excluded from final study view: '+id);
 assert.equal(data.COURSE_SECTIONS.length,2);
@@ -37,7 +37,7 @@ for(const p of data.EXAM_PROBLEMS){
  for(const part of p.parts){assert(Number.isInteger(part.marks)&&part.marks>0);assert(part.ask.length>10&&part.solution.length>100,'Full part solution: '+p.id);checkTerms(part.solution,p.id);parts++;}
  for(const r of p.refs)assert(r.url.startsWith('https://'),'HTTPS question reference: '+p.id);
 }
-assert.equal(figures,16);
+assert.equal(figures,17);
 for(const m of html.matchAll(/(?:src|href)="([\w-]+\.(?:js|css|svg))(?:\?[^\"]*)?"/g))assert(fs.existsSync('dist/'+m[1]),'Asset exists: '+m[1]);
 const staticUI=html+allCode.join('\n');
 for(const code of allCode)for(const m of code.matchAll(/\$\('#([\w-]+)'\)/g))assert(staticUI.includes(`id="${m[1]}"`),'DOM target exists: '+m[1]);
