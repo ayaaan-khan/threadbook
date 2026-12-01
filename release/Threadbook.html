@@ -462,6 +462,9 @@ dialog::backdrop{background:#0009;backdrop-filter:blur(7px)}
 
 .mpi-grid-viz .viz-controls select{min-width:0;max-width:100%}
 .mpi-grid-viz .viz-controls label{max-width:100%;flex-wrap:wrap}
+.mpi-pivot-calculation{margin:.6rem 0;padding:.6rem .7rem;border:1px solid var(--line);border-radius:5px;color:var(--text);font-size:.78rem;line-height:1.6}
+.mpi-pivot-heading{display:block;margin-bottom:.2rem}
+.mpi-locate-pivot{margin-top:.35rem;font-size:.75rem}
 .mpi-grid-viewport{max-width:100%;overflow-x:auto;padding:4px;overscroll-behavior-x:contain}
 .mpi-block-grid{
  position:relative;
@@ -486,6 +489,7 @@ dialog::backdrop{background:#0009;backdrop-filter:blur(7px)}
 .mpi-block-grid .mpi-row-source{border-color:var(--purple)}
 .mpi-block-grid .mpi-col-source{border-color:var(--signal)}
 .mpi-block-grid button[aria-pressed="true"]{border-color:var(--text);box-shadow:inset 0 0 0 1px var(--text)}
+.mpi-block-grid .mpi-pivot-owner-block{border:1px dashed var(--text)}
 .mpi-block-symbols{min-height:1em;text-align:center;font-weight:700}
 .mpi-grid-legend{display:flex;flex-wrap:wrap;gap:.35rem;font-size:.75rem;color:var(--text);margin:.55rem 0}
 .mpi-grid-legend span{border:1px solid var(--line);border-radius:4px;padding:.2rem .35rem}
@@ -3715,7 +3719,7 @@ LESSONS.push(
  sources:sources(['MPI Standard 4.1','https://www.mpi-forum.org/docs/mpi-4.1/mpi41-report.pdf'])},
  {id:'assignment-mpi-communicators',group:'Assignment · Viva preparation',title:'Follow the MPI broadcasts through your process grids',short:'MPI communicators and broadcasts',desc:'Trace the two pivot broadcasts on the 32-, 64-, and 128-rank runs, the TA sample, and the uneven smoke grid.',accent:'cyan',viva:true,body:
  h('Try one rank and one pivot')+
- p('A rank is one MPI process. It stores one rectangular block of the distance matrix. In the diagram, P(r,c) names a rank by its process row r and process column c. Select a rank and look for the two workers supplying its pivot data.')+
+ p('A rank is one MPI process. It stores one rectangular block of the distance matrix. In the diagram, P(r,c) names a rank by its process row r and process column c. The diamond marks P(pr,pc), which owns the diagonal entry D[k,k]. The rest of row k spans process row pr, and the rest of column k spans process column pc. Select a rank to see which two workers supply its pieces of those bands.')+
  '<div data-viz="assignment-mpi-grid"></div>'+
  h('How MPI_Comm_split numbers the groups')+
  code(`int dims[2] = {o.rows, o.cols}, periods[2] = {0, 0};
@@ -3738,6 +3742,7 @@ static int owner(int index, int n, int parts) { return (int)(((int64_t)(index+1)
 int nr = begin(coords[0]+1, o.n, o.rows)-r0;
 int nc = begin(coords[1]+1, o.n, o.cols)-c0;`, 'C · floyd_mpi.c, lines 70–72')+
  p('begin gives the first matrix index in a process band. Using the next band’s start as an exclusive end, a rank stores rows [r0, r0 + nr) and columns [c0, c0 + nc). owner finds the band containing a given index. At the start of each step, the solver calls owner twice, once for the row bands and once for the column bands.')+
+ p('For k=0 on the full 8 × 4 grid, owner divides 7 by 20,000 for the process row and 3 by 20,000 for the process column. Integer division rounds both down to 0, so P(0,0) stores D[0,0]. For any pivot P(pr,pc), its rank number in the full grid is pr × number of process columns + pc. The broadcast roots instead use the local ranks within their row or column group.')+
  code(`int pr = owner(k, o.n, o.rows), pc = owner(k, o.n, o.cols);
 if (coords[0] == pr)
     memcpy(pivot_row, d+(size_t)(k-r0)*nc, nc*sizeof(Distance));
@@ -3783,7 +3788,7 @@ check(MPI_Bcast(pivot_col, nr, MPI_INT32_T, pc, row_comm));`, 'C · floyd_mpi.c,
  ], 'Ranks in the same group agree on the relevant buffer length even when blocks differ in size.')+
  p('The one-rank case takes the floyd() branch before the distributed loop. It works on the entire matrix and skips both pivot broadcasts. The performance baseline was the separate sequential executable using that same kernel.')+
  exercise('On the 8 × 16 grid, who sends to P(5,13) if k moves from 8,749 to 8,750?', 'Check the start of row band 3 and of column band 7.', 'The pivot row sender stays P(3,13), because both values of k are in row band 3. The pivot column sender changes from P(5,6) to P(5,7), because column band 7 begins at 8,750.'),
- sources:sources(['MPI 4.1 · Communicator constructors','https://www.mpi-forum.org/docs/mpi-4.1/mpi41-report/node188.htm'],['MPI 4.1 · Collective ordering and synchronization','https://www.mpi-forum.org/docs/mpi-4.1/mpi41-report/node172.htm'])},
+ sources:sources(['MPI 4.1 · Cartesian grids and rank numbering','https://www.mpi-forum.org/docs/mpi-4.1/mpi41-report/node220.htm'],['MPI 4.1 · Communicator constructors','https://www.mpi-forum.org/docs/mpi-4.1/mpi41-report/node188.htm'],['MPI 4.1 · Collective ordering and synchronization','https://www.mpi-forum.org/docs/mpi-4.1/mpi41-report/node172.htm'])},
  {id:'assignment-mpi-code',group:'Assignment · Viva preparation',title:'MPI input/output, safety checks, and viva questions',short:'MPI file format and code details',desc:'Read graph.h and the matrix I/O helper; understand the sentinel, exact output layout, validation, performance counters, and common viva questions.',accent:'cyan',viva:true,body:
  h('What graph.h defines')+
  p('graph.h is shared by the sequential and MPI solvers. Lines 13–18 define NO_PATH as 1,000,000,000, Distance as a signed 32-bit integer, and Options as N, process-grid rows and columns, and file paths. fail() prints an error and aborts; memory() checks allocation-size overflow; integer() parses command-line integers. options() reads --n, --rows, --cols, --input, and --output, checks dimensions and paths, and rejects using the same input and output filename.')+
@@ -4055,13 +4060,22 @@ function mountAssignmentMpiGrid(el){
   {label:'20,000 vertices · 64 ranks · 8 × 8',n:20000,rows:8,cols:8,k:8750,r:5,c:6},
   {label:'20,000 vertices · 128 ranks · 8 × 16',n:20000,rows:8,cols:16,k:8750,r:5,c:13}
  ];
- const q=vizShell(el,'Follow both pivot broadcasts','Choose a run, change the intermediate vertex k, and tap any process block. Swipe sideways to see all columns on wider grids.',
+ const q=vizShell(el,'Follow both pivot broadcasts','Choose a run, change the intermediate vertex k, and select a process block to see what it receives. Swipe sideways to see all columns on wider grids.',
   `<div class="viz-controls">
     <label>Run <select class="mpi-grid-config">${configs.map((config,index)=>`<option value="${index}">${config.label}</option>`).join('')}</select></label>
     <label>Vertex k <input class="mpi-grid-k" type="number" min="0" step="1" inputmode="numeric"></label>
   </div>
+  <div class="mpi-pivot-calculation" hidden>
+    <div class="mpi-pivot-summary" aria-live="polite">
+      <strong class="mpi-pivot-heading"></strong>
+      <div class="mpi-pivot-row-math"></div>
+      <div class="mpi-pivot-col-math"></div>
+    </div>
+    <button type="button" class="text-button mpi-locate-pivot">Locate pivot on grid</button>
+  </div>
   <div class="mpi-grid-viewport"><div class="mpi-block-grid" role="group" aria-label="Select a process by its row and column"></div></div>
   <div class="mpi-grid-legend">
+    <span>◆ owns D[k,k]</span>
     <span class="mpi-column-key">↓ pivot row source</span>
     <span class="mpi-row-key">→ pivot column source</span>
     <span>● selected rank</span>
@@ -4069,37 +4083,49 @@ function mountAssignmentMpiGrid(el){
  el.classList.add('mpi-grid-viz');
  const configSelect=q('.mpi-grid-config'),kInput=q('.mpi-grid-k');
  const grid=q('.mpi-block-grid'),viewport=q('.mpi-grid-viewport'),result=q('.viz-result');
+ const pivot=q('.mpi-pivot-calculation'),pivotHeading=q('.mpi-pivot-heading');
+ const rowMath=q('.mpi-pivot-row-math'),colMath=q('.mpi-pivot-col-math');
  const name=(row,col)=>`P(${row},${col})`;
  const begin=(coord,n,parts)=>Math.floor(coord*n/parts);
- const owner=(index,n,parts)=>Math.floor(((index+1)*parts-1)/n);
+ const ownerNumerator=(index,parts)=>(index+1)*parts-1;
+ const owner=(index,n,parts)=>Math.floor(ownerNumerator(index,parts)/n);
+ const ownerMath=(index,n,parts,coord)=>`⌊((${index} + 1) × ${parts} − 1) / ${n}⌋ = ⌊${ownerNumerator(index,parts)} / ${n}⌋ = ${coord}`;
+ const centerBlock=button=>{viewport.scrollLeft=button.offsetLeft-(viewport.clientWidth-button.offsetWidth)/2;};
  let config,row,col,buttons;
 
  function update(){
   const {n,rows,cols}=config;
   const k=kInput.valueAsNumber;
-  if(!Number.isInteger(k)||k<0||k>=n){
-   result.textContent=`Enter a whole vertex index from 0 through ${n-1}.`;
-   return;
-  }
-  const pr=owner(k,n,rows),pc=owner(k,n,cols);
+  const validK=Number.isInteger(k)&&k>=0&&k<n;
+  const pr=validK?owner(k,n,rows):-1,pc=validK?owner(k,n,cols):-1;
   const r0=begin(row,n,rows),r1=begin(row+1,n,rows);
   const c0=begin(col,n,cols),c1=begin(col+1,n,cols);
   const nr=r1-r0,nc=c1-c0;
   buttons.forEach((button,index)=>{
    const r=Math.floor(index/cols),c=index%cols;
    const isSelected=r===row&&c===col;
+   const ownsPivot=r===pr&&c===pc;
    const sendsRow=r===pr&&c===col;
    const sendsCol=r===row&&c===pc;
    button.classList.toggle('mpi-in-column',c===col);
    button.classList.toggle('mpi-in-row',r===row);
    button.classList.toggle('mpi-row-source',sendsRow);
    button.classList.toggle('mpi-col-source',sendsCol);
+   button.classList.toggle('mpi-pivot-owner-block',ownsPivot);
    button.setAttribute('aria-pressed',String(isSelected));
-   button.setAttribute('aria-label',name(r,c)+(sendsRow?', pivot row source':'')+(sendsCol?', pivot column source':''));
-   button.lastElementChild.textContent=(sendsRow?'↓':'')+(sendsCol?'→':'')+(isSelected?'●':'');
+   button.setAttribute('aria-label',name(r,c)+(ownsPivot?', owns the pivot diagonal entry':'')+(sendsRow?', pivot row source':'')+(sendsCol?', pivot column source':''));
+   button.lastElementChild.textContent=(ownsPivot?'◆':'')+(sendsRow?'↓':'')+(sendsCol?'→':'')+(isSelected?'●':'');
   });
+  pivot.hidden=!validK;
+  if(!validK){
+   result.textContent=`Enter a whole vertex index from 0 through ${n-1}.`;
+   return;
+  }
+  pivotHeading.textContent=`◆ D[${k},${k}] belongs to ${name(pr,pc)} · grid rank ${pr*cols+pc}`;
+  rowMath.textContent=`Process row pr = ${ownerMath(k,n,rows,pr)}`;
+  colMath.textContent=`Process column pc = ${ownerMath(k,n,cols,pc)}`;
   result.textContent=[
-   `${name(row,col)} stores rows ${r0}–${r1-1} and columns ${c0}–${c1-1} (${nr} × ${nc}). At k=${k}, pr=${pr} and pc=${pc}.`,
+   `${name(row,col)} stores rows ${r0}–${r1-1} and columns ${c0}–${c1-1} (${nr} × ${nc}).`,
    `↓ col_comm has ${rows} ranks. ${name(pr,col)} is local root ${pr} and supplies ${nc} entries of D[k,j].`,
    `→ row_comm has ${cols} ranks. ${name(row,pc)} is local root ${pc} and supplies ${nr} entries of D[i,k].`
   ].join('\n');
@@ -4126,13 +4152,19 @@ function mountAssignmentMpiGrid(el){
    return button;
   });
   grid.replaceChildren(...buttons);
-  const selected=buttons[row*cols+col];
-  viewport.scrollLeft=selected.offsetLeft-(viewport.clientWidth-selected.offsetWidth)/2;
+  centerBlock(buttons[row*cols+col]);
   update();
  }
 
  configSelect.onchange=loadConfig;
  kInput.oninput=update;
+ q('.mpi-locate-pivot').onclick=()=>{
+  const block=grid.querySelector('.mpi-pivot-owner-block');
+  if(block){
+   centerBlock(block);
+   block.focus({preventScroll:true});
+  }
+ };
  loadConfig();
 }
 

@@ -59,7 +59,7 @@ LESSONS.push(
  sources:sources(['MPI Standard 4.1','https://www.mpi-forum.org/docs/mpi-4.1/mpi41-report.pdf'])},
  {id:'assignment-mpi-communicators',group:'Assignment · Viva preparation',title:'Follow the MPI broadcasts through your process grids',short:'MPI communicators and broadcasts',desc:'Trace the two pivot broadcasts on the 32-, 64-, and 128-rank runs, the TA sample, and the uneven smoke grid.',accent:'cyan',viva:true,body:
  h('Try one rank and one pivot')+
- p('A rank is one MPI process. It stores one rectangular block of the distance matrix. In the diagram, P(r,c) names a rank by its process row r and process column c. Select a rank and look for the two workers supplying its pivot data.')+
+ p('A rank is one MPI process. It stores one rectangular block of the distance matrix. In the diagram, P(r,c) names a rank by its process row r and process column c. The diamond marks P(pr,pc), which owns the diagonal entry D[k,k]. The rest of row k spans process row pr, and the rest of column k spans process column pc. Select a rank to see which two workers supply its pieces of those bands.')+
  '<div data-viz="assignment-mpi-grid"></div>'+
  h('How MPI_Comm_split numbers the groups')+
  code(`int dims[2] = {o.rows, o.cols}, periods[2] = {0, 0};
@@ -82,6 +82,7 @@ static int owner(int index, int n, int parts) { return (int)(((int64_t)(index+1)
 int nr = begin(coords[0]+1, o.n, o.rows)-r0;
 int nc = begin(coords[1]+1, o.n, o.cols)-c0;`, 'C · floyd_mpi.c, lines 70–72')+
  p('begin gives the first matrix index in a process band. Using the next band’s start as an exclusive end, a rank stores rows [r0, r0 + nr) and columns [c0, c0 + nc). owner finds the band containing a given index. At the start of each step, the solver calls owner twice, once for the row bands and once for the column bands.')+
+ p('For k=0 on the full 8 × 4 grid, owner divides 7 by 20,000 for the process row and 3 by 20,000 for the process column. Integer division rounds both down to 0, so P(0,0) stores D[0,0]. For any pivot P(pr,pc), its rank number in the full grid is pr × number of process columns + pc. The broadcast roots instead use the local ranks within their row or column group.')+
  code(`int pr = owner(k, o.n, o.rows), pc = owner(k, o.n, o.cols);
 if (coords[0] == pr)
     memcpy(pivot_row, d+(size_t)(k-r0)*nc, nc*sizeof(Distance));
@@ -127,7 +128,7 @@ check(MPI_Bcast(pivot_col, nr, MPI_INT32_T, pc, row_comm));`, 'C · floyd_mpi.c,
  ], 'Ranks in the same group agree on the relevant buffer length even when blocks differ in size.')+
  p('The one-rank case takes the floyd() branch before the distributed loop. It works on the entire matrix and skips both pivot broadcasts. The performance baseline was the separate sequential executable using that same kernel.')+
  exercise('On the 8 × 16 grid, who sends to P(5,13) if k moves from 8,749 to 8,750?', 'Check the start of row band 3 and of column band 7.', 'The pivot row sender stays P(3,13), because both values of k are in row band 3. The pivot column sender changes from P(5,6) to P(5,7), because column band 7 begins at 8,750.'),
- sources:sources(['MPI 4.1 · Communicator constructors','https://www.mpi-forum.org/docs/mpi-4.1/mpi41-report/node188.htm'],['MPI 4.1 · Collective ordering and synchronization','https://www.mpi-forum.org/docs/mpi-4.1/mpi41-report/node172.htm'])},
+ sources:sources(['MPI 4.1 · Cartesian grids and rank numbering','https://www.mpi-forum.org/docs/mpi-4.1/mpi41-report/node220.htm'],['MPI 4.1 · Communicator constructors','https://www.mpi-forum.org/docs/mpi-4.1/mpi41-report/node188.htm'],['MPI 4.1 · Collective ordering and synchronization','https://www.mpi-forum.org/docs/mpi-4.1/mpi41-report/node172.htm'])},
  {id:'assignment-mpi-code',group:'Assignment · Viva preparation',title:'MPI input/output, safety checks, and viva questions',short:'MPI file format and code details',desc:'Read graph.h and the matrix I/O helper; understand the sentinel, exact output layout, validation, performance counters, and common viva questions.',accent:'cyan',viva:true,body:
  h('What graph.h defines')+
  p('graph.h is shared by the sequential and MPI solvers. Lines 13–18 define NO_PATH as 1,000,000,000, Distance as a signed 32-bit integer, and Options as N, process-grid rows and columns, and file paths. fail() prints an error and aborts; memory() checks allocation-size overflow; integer() parses command-line integers. options() reads --n, --rows, --cols, --input, and --output, checks dimensions and paths, and rejects using the same input and output filename.')+

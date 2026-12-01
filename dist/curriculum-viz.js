@@ -36,13 +36,22 @@ function mountAssignmentMpiGrid(el){
   {label:'20,000 vertices · 64 ranks · 8 × 8',n:20000,rows:8,cols:8,k:8750,r:5,c:6},
   {label:'20,000 vertices · 128 ranks · 8 × 16',n:20000,rows:8,cols:16,k:8750,r:5,c:13}
  ];
- const q=vizShell(el,'Follow both pivot broadcasts','Choose a run, change the intermediate vertex k, and tap any process block. Swipe sideways to see all columns on wider grids.',
+ const q=vizShell(el,'Follow both pivot broadcasts','Choose a run, change the intermediate vertex k, and select a process block to see what it receives. Swipe sideways to see all columns on wider grids.',
   `<div class="viz-controls">
     <label>Run <select class="mpi-grid-config">${configs.map((config,index)=>`<option value="${index}">${config.label}</option>`).join('')}</select></label>
     <label>Vertex k <input class="mpi-grid-k" type="number" min="0" step="1" inputmode="numeric"></label>
   </div>
+  <div class="mpi-pivot-calculation" hidden>
+    <div class="mpi-pivot-summary" aria-live="polite">
+      <strong class="mpi-pivot-heading"></strong>
+      <div class="mpi-pivot-row-math"></div>
+      <div class="mpi-pivot-col-math"></div>
+    </div>
+    <button type="button" class="text-button mpi-locate-pivot">Locate pivot on grid</button>
+  </div>
   <div class="mpi-grid-viewport"><div class="mpi-block-grid" role="group" aria-label="Select a process by its row and column"></div></div>
   <div class="mpi-grid-legend">
+    <span>◆ owns D[k,k]</span>
     <span class="mpi-column-key">↓ pivot row source</span>
     <span class="mpi-row-key">→ pivot column source</span>
     <span>● selected rank</span>
@@ -50,37 +59,49 @@ function mountAssignmentMpiGrid(el){
  el.classList.add('mpi-grid-viz');
  const configSelect=q('.mpi-grid-config'),kInput=q('.mpi-grid-k');
  const grid=q('.mpi-block-grid'),viewport=q('.mpi-grid-viewport'),result=q('.viz-result');
+ const pivot=q('.mpi-pivot-calculation'),pivotHeading=q('.mpi-pivot-heading');
+ const rowMath=q('.mpi-pivot-row-math'),colMath=q('.mpi-pivot-col-math');
  const name=(row,col)=>`P(${row},${col})`;
  const begin=(coord,n,parts)=>Math.floor(coord*n/parts);
- const owner=(index,n,parts)=>Math.floor(((index+1)*parts-1)/n);
+ const ownerNumerator=(index,parts)=>(index+1)*parts-1;
+ const owner=(index,n,parts)=>Math.floor(ownerNumerator(index,parts)/n);
+ const ownerMath=(index,n,parts,coord)=>`⌊((${index} + 1) × ${parts} − 1) / ${n}⌋ = ⌊${ownerNumerator(index,parts)} / ${n}⌋ = ${coord}`;
+ const centerBlock=button=>{viewport.scrollLeft=button.offsetLeft-(viewport.clientWidth-button.offsetWidth)/2;};
  let config,row,col,buttons;
 
  function update(){
   const {n,rows,cols}=config;
   const k=kInput.valueAsNumber;
-  if(!Number.isInteger(k)||k<0||k>=n){
-   result.textContent=`Enter a whole vertex index from 0 through ${n-1}.`;
-   return;
-  }
-  const pr=owner(k,n,rows),pc=owner(k,n,cols);
+  const validK=Number.isInteger(k)&&k>=0&&k<n;
+  const pr=validK?owner(k,n,rows):-1,pc=validK?owner(k,n,cols):-1;
   const r0=begin(row,n,rows),r1=begin(row+1,n,rows);
   const c0=begin(col,n,cols),c1=begin(col+1,n,cols);
   const nr=r1-r0,nc=c1-c0;
   buttons.forEach((button,index)=>{
    const r=Math.floor(index/cols),c=index%cols;
    const isSelected=r===row&&c===col;
+   const ownsPivot=r===pr&&c===pc;
    const sendsRow=r===pr&&c===col;
    const sendsCol=r===row&&c===pc;
    button.classList.toggle('mpi-in-column',c===col);
    button.classList.toggle('mpi-in-row',r===row);
    button.classList.toggle('mpi-row-source',sendsRow);
    button.classList.toggle('mpi-col-source',sendsCol);
+   button.classList.toggle('mpi-pivot-owner-block',ownsPivot);
    button.setAttribute('aria-pressed',String(isSelected));
-   button.setAttribute('aria-label',name(r,c)+(sendsRow?', pivot row source':'')+(sendsCol?', pivot column source':''));
-   button.lastElementChild.textContent=(sendsRow?'↓':'')+(sendsCol?'→':'')+(isSelected?'●':'');
+   button.setAttribute('aria-label',name(r,c)+(ownsPivot?', owns the pivot diagonal entry':'')+(sendsRow?', pivot row source':'')+(sendsCol?', pivot column source':''));
+   button.lastElementChild.textContent=(ownsPivot?'◆':'')+(sendsRow?'↓':'')+(sendsCol?'→':'')+(isSelected?'●':'');
   });
+  pivot.hidden=!validK;
+  if(!validK){
+   result.textContent=`Enter a whole vertex index from 0 through ${n-1}.`;
+   return;
+  }
+  pivotHeading.textContent=`◆ D[${k},${k}] belongs to ${name(pr,pc)} · grid rank ${pr*cols+pc}`;
+  rowMath.textContent=`Process row pr = ${ownerMath(k,n,rows,pr)}`;
+  colMath.textContent=`Process column pc = ${ownerMath(k,n,cols,pc)}`;
   result.textContent=[
-   `${name(row,col)} stores rows ${r0}–${r1-1} and columns ${c0}–${c1-1} (${nr} × ${nc}). At k=${k}, pr=${pr} and pc=${pc}.`,
+   `${name(row,col)} stores rows ${r0}–${r1-1} and columns ${c0}–${c1-1} (${nr} × ${nc}).`,
    `↓ col_comm has ${rows} ranks. ${name(pr,col)} is local root ${pr} and supplies ${nc} entries of D[k,j].`,
    `→ row_comm has ${cols} ranks. ${name(row,pc)} is local root ${pc} and supplies ${nr} entries of D[i,k].`
   ].join('\n');
@@ -107,12 +128,18 @@ function mountAssignmentMpiGrid(el){
    return button;
   });
   grid.replaceChildren(...buttons);
-  const selected=buttons[row*cols+col];
-  viewport.scrollLeft=selected.offsetLeft-(viewport.clientWidth-selected.offsetWidth)/2;
+  centerBlock(buttons[row*cols+col]);
   update();
  }
 
  configSelect.onchange=loadConfig;
  kInput.oninput=update;
+ q('.mpi-locate-pivot').onclick=()=>{
+  const block=grid.querySelector('.mpi-pivot-owner-block');
+  if(block){
+   centerBlock(block);
+   block.focus({preventScroll:true});
+  }
+ };
  loadConfig();
 }
